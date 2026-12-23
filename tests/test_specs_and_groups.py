@@ -195,7 +195,7 @@ BASELINE_IMAGE_GEN_QUANT = {
 def test_all_model_types_specs_and_groups(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(registry, "check_transformers_lib_version", lambda **kw: True)
     model_types = registry.list_model_types()
-    assert len(model_types) == 84
+    assert len(model_types) == 94
     assert "muse_glimmer_1_5_30b" in model_types
 
     for model_type in model_types:
@@ -216,6 +216,24 @@ def test_all_model_types_specs_and_groups(monkeypatch, tmp_path: Path) -> None:
         owned = [comp for g in groups.values() for comp in g.components]
         assert len(owned) == len(set(owned)), f"{model_type}: duplicate ownership in {owned}"
         assert set(owned) == craft_specs, f"{model_type}: group coverage mismatch {set(owned)} vs {craft_specs}"
+
+
+def test_knowline_vision_and_prefill_stages(monkeypatch, tmp_path: Path) -> None:
+    from tiiny_export.exporters.jev.knowline_qwen3_5.specs import MODELS
+
+    monkeypatch.setattr(registry, "check_transformers_lib_version", lambda **kw: True)
+    for model_type, cfg in MODELS.items():
+        exporter = registry.create_exporter(model_type, project_root=str(tmp_path), work_dir="work", output_dir="out")
+        assert exporter.model_dir == cfg.model_dir
+        assert [stage.name for stage in exporter._build_stages()] == ["vision_encoder", "llm"]
+        specs = exporter._build_component_specs()
+        assert {s.name: [b.key for b in s.buckets] for s in specs} == {"vision_encoder": ["dynamic"], "llm": [256]}
+        groups = craft_build_groups(exporter)
+        assert groups["vision_encoder"].export_fn == exporter._export_craft_vision_component
+        assert groups["llm"].export_fn == exporter._export_craft_component
+        assert groups["llm"].params["expected_num_layers"] == cfg.llm_layers
+        assert groups["llm"].params["input_sequence_lengths"] == (256,)
+        assert groups["llm"].params["cache_hmfp"] is True
 
 
 def test_image_gen_default_quantization_locked() -> None:
