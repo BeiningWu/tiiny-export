@@ -123,9 +123,7 @@ class KnowLineModel(SessionOwner):
         text: str,
         features: list[torch.Tensor],
         image_grid_thw: torch.Tensor | None,
-        stats: dict[str, float],
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        start = time.perf_counter()
         tokens = self.tokenizer.encode(text, add_special_tokens=False)
         image_token_id = int(self.config["image_token_id"])
         if tokens.count(image_token_id) != len(features):
@@ -144,7 +142,6 @@ class KnowLineModel(SessionOwner):
                     expanded.append(token)
             tokens = expanded
         input_ids = torch.tensor([tokens], dtype=torch.long)
-        encoded = time.perf_counter()
         embeddings = F.embedding(input_ids, self.embedding_weight)
         if features:
             spans = find_image_token_spans(input_ids, image_token_id)
@@ -157,8 +154,6 @@ class KnowLineModel(SessionOwner):
             ).to(torch.int32)
         else:
             position_ids = torch.arange(input_length, dtype=torch.int32).expand(3, 1, -1)
-        stats["tokenize_seconds"] += encoded - start
-        stats["embedding_positions_seconds"] += time.perf_counter() - encoded
         return embeddings, position_ids
 
     def _score(
@@ -167,7 +162,6 @@ class KnowLineModel(SessionOwner):
         input_length = embeddings.shape[1]
         score_start = time.perf_counter()
         self.reset_state()
-        reset_end = time.perf_counter()
         token_offsets = torch.arange(self.prefill_length)[None, :]
         start = time.perf_counter()
         logits = None
@@ -191,21 +185,14 @@ class KnowLineModel(SessionOwner):
             stats["chunks"] += 1
             if last:
                 logits = result["logits"]
-        prefill_end = time.perf_counter()
+        stats["prefill_seconds"] += time.perf_counter() - start
         if logits is None:
             raise RuntimeError("Prefill produced no logits")
         logits = logits.reshape(-1).float()
         if logits.numel() != self.embedding_weight.shape[0] or not torch.isfinite(logits).all():
             raise ValueError("Expected one finite logit per vocabulary entry at the last valid token")
-        checked = time.perf_counter()
         scores = logits.log_softmax(-1)[self.label_ids[:option_count]].tolist()
-        end = time.perf_counter()
-        stats["reset_total_seconds"] += reset_end - score_start
-        stats["offsets_seconds"] += start - reset_end
-        stats["prefill_seconds"] += prefill_end - start
-        stats["logits_check_seconds"] += checked - prefill_end
-        stats["log_softmax_gather_seconds"] += end - checked
-        stats["score_seconds"] += end - score_start
+        stats["score_seconds"] += time.perf_counter() - score_start
         return scores
 
     @torch.inference_mode()
@@ -238,7 +225,7 @@ class KnowLineModel(SessionOwner):
         answers = {}
         input_tokens = 0
         for question_id, (text, keys) in prompts.items():
-            embeddings, position_ids = self._prepare_inputs(text, features, image_grid_thw, stats)
+            embeddings, position_ids = self._prepare_inputs(text, features, image_grid_thw)
             scores = self._score(embeddings, position_ids, len(keys), stats)
             answers[question_id] = answer(questions[question_id], keys, scores)
             input_tokens += embeddings.shape[1]

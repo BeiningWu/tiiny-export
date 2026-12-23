@@ -8,7 +8,7 @@ MODEL_DIR=/path/to/KnowLine-4B-Gen3
 python -m tiiny_example.jev.knowline_qwen3_5.demo --model-dir "$MODEL_DIR"
 
 python -m tiiny_example.jev.knowline_qwen3_5.demo --model-dir "$MODEL_DIR" \
-    --request tiiny_example/jev/knowline_qwen3_5/examples/carwash.json --profile 3
+    --request tiiny_example/jev/knowline_qwen3_5/examples/carwash.json
 
 python -m tiiny_example.jev.knowline_qwen3_5.demo --model-dir "$MODEL_DIR" \
     --image-path dog.jpg --image-path cat.jpg
@@ -46,6 +46,4 @@ The runtime encodes each image once per request. The model resets KV, recurrent 
 buffers before each question and keeps them across its 256-token chunks. Each prompt, including
 all image tokens, must fit the exported context length.
 
-Results go to stdout as JSON or to `--output <file>`. Timing goes to stderr. Use `--profile N` to
-compare the first run with N warm repeats on the same model, including cache resets, transfers
-and graph execution. The profiler checks that the answers and token counts stay identical.
+Results go to stdout as JSON or to `--output <file>`. Timing and throughput go to stderr.

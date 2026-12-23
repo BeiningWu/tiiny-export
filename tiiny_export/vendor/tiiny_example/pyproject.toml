@@ -9,7 +9,10 @@ description = "Terminal demos for tiiny_export runtime packages"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
 license = "Apache-2.0"
-license-files = ["LICENSE", "THIRD_PARTY_NOTICES.txt"]
+license-files = [
+    "LICENSE",
+    "tiiny_example/jev/THIRD_PARTY_NOTICES.txt",
+]
 authors = [
     { name = "Tiiny Inc." },
 ]

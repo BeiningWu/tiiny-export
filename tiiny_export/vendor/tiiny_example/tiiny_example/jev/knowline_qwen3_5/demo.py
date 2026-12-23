@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -43,17 +42,7 @@ def main() -> None:
     )
     parser.add_argument("--output", type=Path, help="Write the decision JSON to this file instead of stdout")
     parser.add_argument("--log-level", choices=("DEBUG", "INFO", "WARNING", "ERROR"), default="INFO")
-    parser.add_argument(
-        "--profile",
-        type=int,
-        nargs="?",
-        const=10,
-        metavar="N",
-        help="Report the first request and N warm repetitions on stderr (default 10)",
-    )
     args = parser.parse_args()
-    if args.profile is not None and args.profile < 1:
-        parser.error("--profile requires a positive number of warm repetitions")
     try:
         request, image_dir = _read_request(args.request, args.image_path)
     except (ValueError, OSError) as exc:
@@ -62,13 +51,7 @@ def main() -> None:
     setup_logging(args.log_level)
     logger = get_logger(__name__)
     with KnowLineModel(args.model_dir) as model:
-        run_request = partial(model.decide, request, image_dir=image_dir, image_paths=args.image_path or None)
-        if args.profile is None:
-            result, stats = run_request()
-        else:
-            from tiiny_example.jev.knowline_qwen3_5.profiling import profile
-
-            result, stats = profile(model, run_request, args.profile)
+        result, stats = model.decide(request, image_dir=image_dir, image_paths=args.image_path or None)
 
     logger.info(
         "questions=%d input_tokens=%d chunks=%d prefill=%.3fs (%.2f tok/s) kernel=%.3fs score=%.3fs total=%.3fs",

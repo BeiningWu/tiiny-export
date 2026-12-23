@@ -1,6 +1,5 @@
 """CPU checks for KnowLine label scoring, chunk boundaries and image positions."""
 
-from collections import defaultdict
 from unittest import TestCase
 from unittest.mock import MagicMock
 
@@ -59,7 +58,7 @@ class KnowLineTests(TestCase):
         self.model.tokenizer.encode.return_value = [1, 7, 2, 7, 3]
         images = [torch.full((4, 2), 23.0).half(), torch.full((1, 2), 42.0).half()]
         grids = torch.tensor([[1, 4, 4], [1, 2, 2]])
-        hidden, positions = self.model._prepare_inputs("prompt", images, grids, defaultdict(float))
+        hidden, positions = self.model._prepare_inputs("prompt", images, grids)
         torch.testing.assert_close(hidden[0, 1:5], images[0])
         torch.testing.assert_close(hidden[0, 6:7], images[1])
         self.assertEqual(
@@ -72,7 +71,7 @@ class KnowLineTests(TestCase):
         )
         self.model.context_length = 7
         with self.assertRaisesRegex(ValueError, "got 8"):
-            self.model._prepare_inputs("prompt", images, grids, defaultdict(float))
+            self.model._prepare_inputs("prompt", images, grids)
 
     def test_ordered_score_template_and_answer(self):
         question = {"type": "score", "criteria": ["bad", "good"]}
