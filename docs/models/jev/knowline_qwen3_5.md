@@ -2,7 +2,7 @@
 
 ## Supported Model Types
 
-All ten models use the dense Qwen3.5 backbone and require `transformers >= 5.0.0` for export.
+All ten models use the dense Qwen3.5 backbone and require `transformers >= 5.2.0` for export.
 
 | Model type | Default model | Text layers |
 |---|---|---|
@@ -46,12 +46,16 @@ python -m tiiny_example.jev.knowline_qwen3_5.demo --model-dir /data/tiiny-export
 
 ## Notes and Limitations
 
-- Use a dense checkpoint with `vision_config`, vision weights, `tokenizer.json` and `tokenizer_config.json`.
-  Both stages are required to package the model, including for text-only use.
+- Use a dense checkpoint with `vision_config`, vision weights, `tokenizer.json`, `tokenizer_config.json`
+  and `preprocessor_config.json`. Both stages are required to package the model, including for text-only use.
+- Keep `temperatures.json` when supplied by the checkpoint. The runtime uses it for per-type scoring
+  temperatures and defaults to 1.0 for any type without an override.
 - The 768 × 768 vision profile uses 16 × 16 patches and 2 × 2 merging. Image tokens count toward the
   65536-token limit per question. See the [LLM ABI](../common/llm-abi.md) and [RoPE conventions](../common/rope.md).
 - The runtime supplies `valid`, `current` and `linear_mask` for each chunk and three position vectors for M-RoPE.
   Each decision uses prefill only.
+- The demo defaults to one read for all packages. Pass `--read-twice` at inference time to use the
+  Gen5.5 layout for text-only requests of up to 3000 tokens. This requires no graph changes.
 - Text weights default to 4-bit SSFP and vision weights to 8-bit SSFP. Use `--int8` for 8-bit text weights.
   The full-attention KV cache uses HMFP8.
 
@@ -64,3 +68,7 @@ adapts prompt formatting and label scoring from PelaAI's
 [`knowline_server.py` at `74f7a9e5bd05`](https://huggingface.co/PelaAI/KnowLine-4B-Gen3/blob/74f7a9e5bd05fe1cae7bb3dca4c41e54a7a79630/knowline_server.py)
 for serial execution on Tiiny Pocket. That file identifies its license as MIT and credits
 `llm2jev` 0.6.1 (Copyright © 2026 AnyJev contributors). Check the terms of the selected checkpoint before distributing a package.
+
+The optional Read Twice mode follows the request layout in
+[KnowLine-4B-Gen5.5 at `890ecc3765a1`](https://huggingface.co/PelaAI/KnowLine-4B-Gen5.5/blob/890ecc3765a16c8e22b884807e19827fa695eb9a/knowline_layout.py)
+(Apache-2.0 repository). The runtime selects the layout per request and reuses the same chunked prefill graph.

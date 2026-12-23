@@ -218,11 +218,25 @@ def test_all_model_types_specs_and_groups(monkeypatch, tmp_path: Path) -> None:
         assert set(owned) == craft_specs, f"{model_type}: group coverage mismatch {set(owned)} vs {craft_specs}"
 
 
+def test_knowline_processor_assets(tmp_path: Path) -> None:
+    import pytest
+
+    from tiiny_export.exporters.jev.knowline_qwen3_5.assets import validate_tokenizer_files
+
+    (tmp_path / "tokenizer.json").touch()
+    (tmp_path / "tokenizer_config.json").touch()
+    with pytest.raises(FileNotFoundError, match="preprocessor_config.json"):
+        validate_tokenizer_files(str(tmp_path))
+    (tmp_path / "preprocessor_config.json").touch()
+    validate_tokenizer_files(str(tmp_path))
+
+
 def test_knowline_vision_and_prefill_stages(monkeypatch, tmp_path: Path) -> None:
     from tiiny_export.exporters.jev.knowline_qwen3_5.specs import MODELS
 
     monkeypatch.setattr(registry, "check_transformers_lib_version", lambda **kw: True)
     for model_type, cfg in MODELS.items():
+        assert registry._EXPORTER_SPECS[model_type].transformers_require_min == "5.2.0"
         exporter = registry.create_exporter(model_type, project_root=str(tmp_path), work_dir="work", output_dir="out")
         assert exporter.model_dir == cfg.model_dir
         assert [stage.name for stage in exporter._build_stages()] == ["vision_encoder", "llm"]

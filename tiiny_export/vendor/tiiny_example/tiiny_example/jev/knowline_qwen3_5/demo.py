@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from tiiny_example.common.logging import get_logger, setup_logging
+from tiiny_example.jev.knowline_qwen3_5.decision import TWICE_MAX_TOKENS
 from tiiny_example.jev.knowline_qwen3_5.model import KnowLineModel
 
 
@@ -33,6 +34,11 @@ def main() -> None:
     parser.add_argument("--model-dir", required=True, help="Path to the exported runtime package directory")
     parser.add_argument("--request", help="Local JSON with state and questions, or - for stdin")
     parser.add_argument(
+        "--read-twice",
+        action="store_true",
+        help=f"Repeat text-only requests of up to {TWICE_MAX_TOKENS} tokens within each prompt (default off)",
+    )
+    parser.add_argument(
         "--image-path",
         "--image",
         type=Path,
@@ -51,7 +57,9 @@ def main() -> None:
     setup_logging(args.log_level)
     logger = get_logger(__name__)
     with KnowLineModel(args.model_dir) as model:
-        result, stats = model.decide(request, image_dir=image_dir, image_paths=args.image_path or None)
+        result, stats = model.decide(
+            request, image_dir=image_dir, image_paths=args.image_path or None, read_twice=args.read_twice
+        )
 
     logger.info(
         "questions=%d input_tokens=%d chunks=%d prefill=%.3fs (%.2f tok/s) kernel=%.3fs score=%.3fs total=%.3fs",

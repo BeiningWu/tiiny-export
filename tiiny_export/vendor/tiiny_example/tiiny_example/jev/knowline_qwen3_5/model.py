@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
@@ -29,6 +30,19 @@ from tiiny_example.jev.knowline_qwen3_5.decision import answer, find_labels, ren
 logger = get_logger(__name__)
 
 
+def _load_temperatures(tokenizer_dir: Path) -> dict[str, float]:
+    path = tokenizer_dir / "temperatures.json"
+    if not path.is_file():
+        return {}
+    temperatures = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(temperatures, dict):
+        raise ValueError(f"Expected a mapping of question types to temperatures in {path}")
+    for kind, value in temperatures.items():
+        if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f"Expected a positive finite temperature for {kind!r} in {path}, got {value!r}")
+    return temperatures
+
+
 class KnowLineModel(SessionOwner):
     """One resident model. Questions run sequentially, each with a fresh cache."""
 
@@ -41,7 +55,9 @@ class KnowLineModel(SessionOwner):
         self.model_dir = Path(model_dir).expanduser().resolve()
         self.config = config = json.loads((self.model_dir / "config.json").read_text(encoding="utf-8"))
         self.context_length = int(config["context_length"])
-        self.tokenizer = build_tokenizer_from_dir(self.model_dir / config["tokenizer_dir"])
+        tokenizer_dir = self.model_dir / config["tokenizer_dir"]
+        self.temperatures = _load_temperatures(tokenizer_dir)
+        self.tokenizer = build_tokenizer_from_dir(tokenizer_dir)
         # The list of valid single-token answers depends only on the package tokenizer.
         self.labels, self.label_ids = find_labels(self.tokenizer)
         self.embedding_weight = load_file(str(self.model_dir / config["embedding_path"]))["weight"].half().contiguous()
@@ -202,13 +218,14 @@ class KnowLineModel(SessionOwner):
         *,
         image_dir: str | Path = ".",
         image_paths: Sequence[str | Path] | None = None,
+        read_twice: bool = False,
     ) -> tuple[dict[str, Any], dict[str, float]]:
         """Evaluate a KnowLine request and return answers, usage and separate timing statistics."""
         total_start = time.perf_counter()
         if not isinstance(request, Mapping) or "state" not in request or "questions" not in request:
             raise ValueError("Expected a KnowLine request with state and questions")
         questions = request["questions"]
-        prompts, media = render(self.tokenizer, request["state"], questions, self.labels)
+        prompts, media = render(self.tokenizer, request["state"], questions, self.labels, read_twice=read_twice)
         if image_paths is not None and len(image_paths) != len(media):
             raise ValueError(f"Expected {len(media)} images, got {len(image_paths)}")
         stats: dict[str, float] = defaultdict(float)
@@ -227,7 +244,9 @@ class KnowLineModel(SessionOwner):
         for question_id, (text, keys) in prompts.items():
             embeddings, position_ids = self._prepare_inputs(text, features, image_grid_thw)
             scores = self._score(embeddings, position_ids, len(keys), stats)
-            answers[question_id] = answer(questions[question_id], keys, scores)
+            question = questions[question_id]
+            temperature = self.temperatures.get(question["type"], 1.0)
+            answers[question_id] = answer(question, keys, scores, temperature=temperature)
             input_tokens += embeddings.shape[1]
         usage = {"input_tokens": input_tokens, "output_tokens": len(answers)}
         stats["prefill_tps"] = input_tokens / stats["prefill_seconds"]

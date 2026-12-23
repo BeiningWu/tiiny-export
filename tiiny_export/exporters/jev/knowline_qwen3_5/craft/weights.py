@@ -11,17 +11,12 @@ from torch.nn import functional
 
 from tiiny_craft import quantize_ssfp_linear
 from tiiny_craft.weights.registry import BindingRegistry
-from tiiny_export.exporters.common.craft.weights import CraftWeightResolver
 
 from .model import KnowLineCraftConfig
 
 
 if TYPE_CHECKING:
     from .graph import KnowLineGraph
-
-
-class KnowLineWeightResolver(CraftWeightResolver):
-    """Resolve KnowLine parameter construction plans declared beside the modules."""
 
 
 @dataclass(frozen=True)

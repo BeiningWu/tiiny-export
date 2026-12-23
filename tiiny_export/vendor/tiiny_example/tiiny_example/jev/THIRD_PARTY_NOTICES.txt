@@ -28,3 +28,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Read Twice prompt layout
+------------------------
+
+The optional text layout in decision.py follows the behavior of
+PelaAI/KnowLine-4B-Gen5.5 knowline_layout.py (repository license Apache-2.0).
+https://huggingface.co/PelaAI/KnowLine-4B-Gen5.5/blob/890ecc3765a16c8e22b884807e19827fa695eb9a/knowline_layout.py

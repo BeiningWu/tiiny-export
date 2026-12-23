@@ -91,9 +91,6 @@ class KnowLineGraph:
     def full_ports(self) -> CachePorts[tir.TensorSpec]:
         return kv_cache_ports(self.full_cache_spec().shape, cache_hmfp=self.precision.cache_hmfp)
 
-    def logits_spec(self) -> tir.TensorSpec:
-        return tir.TensorSpec((1, 1, self.config.vocab_size))
-
     def build(self) -> KnowLineBuild:
         bindings = nn.ModelBindings()
         program = self._build_program(bindings)

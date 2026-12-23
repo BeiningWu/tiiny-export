@@ -9,7 +9,6 @@ from typing import Any
 
 import tiiny_ir as tir
 
-from tiiny_craft.weights.registry import BindingRegistry
 from tiiny_export.exporters.common.component_spec import CraftBundle
 from tiiny_export.exporters.common.craft import (
     CraftGraphSpec,
@@ -24,7 +23,6 @@ from tiiny_export.exporters.common.craft.qwen_vision import export_vision_craft_
 from .graph import KnowLineGraph, KnowLinePrecision
 from .model import KnowLineCraftConfig
 from .specs import CONTEXT_LENGTH, PREFILL_LENGTH
-from .weights import KnowLineWeightResolver
 
 
 BLOCK_NAMES = {
@@ -97,14 +95,6 @@ class KnowLineCraftPipeline(TextCraftPipeline):
             compile_options=self.compile_options(),
             block_names=BLOCK_NAMES,
         )
-
-    def create_resolver(
-        self,
-        weight_group: str,
-        registry: BindingRegistry,
-        params_cache_dir: Path,
-    ) -> KnowLineWeightResolver:
-        return KnowLineWeightResolver(self.model_dir, registry, cache_dir=params_cache_dir)
 
     def lookup_assets(self) -> dict[str, LookupAsset]:
         return token_embedding_asset(

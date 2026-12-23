@@ -151,43 +151,43 @@ _EXPORTER_SPECS: dict[str, ExporterSpec] = {
     # ── JEV (vision + prefill scoring) ───────────────────────────
     "knowline_0.8b_gen1": ExporterSpec(
         "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
-        transformers_require_min="5.0.0",
+        transformers_require_min="5.2.0",
     ),
     "knowline_2b_gen1": ExporterSpec(
         "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
-        transformers_require_min="5.0.0",
+        transformers_require_min="5.2.0",
     ),
     "knowline_4b_gen1": ExporterSpec(
         "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
-        transformers_require_min="5.0.0",
+        transformers_require_min="5.2.0",
     ),
     "knowline_4b_gen2": ExporterSpec(
         "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
-        transformers_require_min="5.0.0",
+        transformers_require_min="5.2.0",
     ),
     "knowline_4b_gen3": ExporterSpec(
         "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
-        transformers_require_min="5.0.0",
+        transformers_require_min="5.2.0",
     ),
     "knowline_4b_gen4": ExporterSpec(
         "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
-        transformers_require_min="5.0.0",
+        transformers_require_min="5.2.0",
     ),
     "knowline_4b_gen5": ExporterSpec(
         "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
-        transformers_require_min="5.0.0",
+        transformers_require_min="5.2.0",
     ),
     "knowline_4b_gen5_5": ExporterSpec(
         "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
-        transformers_require_min="5.0.0",
+        transformers_require_min="5.2.0",
     ),
     "knowline_9b_gen1": ExporterSpec(
         "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
-        transformers_require_min="5.0.0",
+        transformers_require_min="5.2.0",
     ),
     "knowline_9b_gen2": ExporterSpec(
         "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
-        transformers_require_min="5.0.0",
+        transformers_require_min="5.2.0",
     ),
     # ── OCR (vision + image_llm) ──────────────────────────────────
     "minicpm_ocr": ExporterSpec(
