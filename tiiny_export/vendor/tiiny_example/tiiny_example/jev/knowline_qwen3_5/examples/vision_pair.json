@@ -1,0 +1,33 @@
+{
+  "state": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "image",
+          "image": "sample.jpg"
+        },
+        {
+          "type": "image",
+          "image": "cat.jpg"
+        },
+        {
+          "type": "text",
+          "text": "请按图片先后顺序判断。"
+        }
+      ]
+    }
+  ],
+  "questions": {
+    "order": {
+      "type": "choice",
+      "instructions": "第一张和第二张图片中的主要动物依次是什么？",
+      "criteria": {
+        "cat_dog": "先猫，后狗",
+        "dog_cat": "先狗，后猫",
+        "both_cats": "两张都是猫",
+        "both_dogs": "两张都是狗"
+      }
+    }
+  }
+}

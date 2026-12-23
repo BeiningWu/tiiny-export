@@ -9,7 +9,7 @@ description = "Terminal demos for tiiny_export runtime packages"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.txt"]
 authors = [
     { name = "Tiiny Inc." },
 ]
@@ -27,6 +27,9 @@ dependencies = [
 
 [tool.setuptools.packages.find]
 include = ["tiiny_example*"]
+
+[tool.setuptools.package-data]
+"tiiny_example.jev.knowline_qwen3_5" = ["examples/*.json"]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

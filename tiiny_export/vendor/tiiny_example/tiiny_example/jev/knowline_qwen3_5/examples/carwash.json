@@ -1,0 +1,13 @@
+{
+  "state": "我想去洗车，洗车店距离我家只有50米。",
+  "questions": {
+    "transport_decision": {
+      "type": "choice",
+      "instructions": "我应该如何前往洗车店？",
+      "criteria": {
+        "walk": "走路过去",
+        "drive": "开车过去"
+      }
+    }
+  }
+}

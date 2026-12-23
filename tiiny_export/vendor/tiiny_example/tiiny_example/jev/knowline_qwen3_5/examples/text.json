@@ -1,0 +1,18 @@
+{
+  "state": "Customer: my order arrived broken, I want my money back.",
+  "questions": {
+    "refund": {
+      "type": "noul",
+      "instructions": "Should the agent offer a refund?"
+    },
+    "tone": {
+      "type": "choice",
+      "instructions": "Customer tone?",
+      "criteria": {
+        "angry": "Angry",
+        "neutral": "Neutral",
+        "happy": "Happy"
+      }
+    }
+  }
+}

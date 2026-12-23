@@ -1,0 +1,42 @@
+{
+  "state": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "image",
+          "image": "sample.jpg"
+        },
+        {
+          "type": "text",
+          "text": "Inspect the photograph."
+        }
+      ]
+    }
+  ],
+  "questions": {
+    "animal": {
+      "type": "choice",
+      "instructions": "Which animal is the main subject?",
+      "criteria": {
+        "cat": "Cat",
+        "dog": "Dog",
+        "bird": "Bird",
+        "rabbit": "Rabbit"
+      }
+    },
+    "coat": {
+      "type": "choice",
+      "instructions": "Which description best matches the animal's coat?",
+      "criteria": {
+        "white": "Mostly white",
+        "striped": "Brown or gray with dark stripes",
+        "black": "Mostly black"
+      }
+    },
+    "grass": {
+      "type": "noul",
+      "instructions": "Is the animal sitting on green grass?"
+    }
+  }
+}
