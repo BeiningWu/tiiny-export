@@ -34,7 +34,7 @@ with a JSON request containing `state` and `questions`. Use `--request -` for st
 
 ```bash
 python -m tiiny_example.jev.knowline_qwen3_5.demo \
-    --model-dir /data/tiiny-export/KnowLine-4B-Gen3 --request request.json
+    --model-dir "<package>" --request request.json
 ```
 
 ## Model Module Partitioning
