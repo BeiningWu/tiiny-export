@@ -28,10 +28,13 @@ All ten models use the dense Qwen3.5 backbone and require `transformers >= 5.2.0
 tiiny-export --model-type knowline_4b_gen3 --model-dir /models/KnowLine-4B-Gen3 --max-concurrent 1
 ```
 
-After copying the exported package to Tiiny Pocket, run the [KnowLine demo](../../../tiiny_export/vendor/tiiny_example/tiiny_example/jev/knowline_qwen3_5/README.md) with the package directory.
+After copying the exported package to Tiiny Pocket, run the
+[KnowLine demo](../../../tiiny_export/vendor/tiiny_example/tiiny_example/jev/knowline_qwen3_5/README.md)
+with a JSON request containing `state` and `questions`. Use `--request -` for standard input.
 
 ```bash
-python -m tiiny_example.jev.knowline_qwen3_5.demo --model-dir /data/tiiny-export/KnowLine-4B-Gen3
+python -m tiiny_example.jev.knowline_qwen3_5.demo \
+    --model-dir /data/tiiny-export/KnowLine-4B-Gen3 --request request.json
 ```
 
 ## Model Module Partitioning

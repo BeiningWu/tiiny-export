@@ -13,7 +13,7 @@
         },
         {
           "type": "text",
-          "text": "请按图片先后顺序判断。"
+          "text": "Inspect the two photographs in order."
         }
       ]
     }
@@ -21,12 +21,12 @@
   "questions": {
     "order": {
       "type": "choice",
-      "instructions": "第一张和第二张图片中的主要动物依次是什么？",
+      "instructions": "Which animals are shown in the first and second photographs, respectively?",
       "criteria": {
-        "cat_dog": "先猫，后狗",
-        "dog_cat": "先狗，后猫",
-        "both_cats": "两张都是猫",
-        "both_dogs": "两张都是狗"
+        "cat_dog": "A cat, then a dog",
+        "dog_cat": "A dog, then a cat",
+        "both_cats": "Two cats",
+        "both_dogs": "Two dogs"
       }
     }
   }

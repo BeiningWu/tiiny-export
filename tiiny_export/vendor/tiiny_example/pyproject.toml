@@ -31,9 +31,6 @@ dependencies = [
 [tool.setuptools.packages.find]
 include = ["tiiny_example*"]
 
-[tool.setuptools.package-data]
-"tiiny_example.jev.knowline_qwen3_5" = ["examples/*.json"]
-
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"

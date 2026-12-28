@@ -64,10 +64,16 @@ class KnowLineExporter(BaseTextLLMExporter):
         return export_vision_craft_bundle(**params)
 
     def _copy_tokenizer(self) -> None:
-        from .assets import validate_tokenizer_files
+        from .assets import copy_runtime_assets
 
-        validate_tokenizer_files(self.model_dir)
-        super()._copy_tokenizer()
+        copy_runtime_assets(model_dir=self.model_dir, output_dir=self.hmm_target_dir, model_name=self.model_name)
+
+    def _validate_required_artifacts(self) -> None:
+        super()._validate_required_artifacts()
+        llm = self.artifact_registry.get_craft_component("llm")
+        embedding_path = self.config.embeddings["token_embedding.safetensors"]
+        if llm is None or not llm["assets"].get(embedding_path):
+            raise RuntimeError(f"Missing Craft llm asset: {embedding_path}")
 
     def _build_config(self, registry: ArtifactRegistry) -> dict[str, Any]:
         return KnowLineConfigBuilder(
