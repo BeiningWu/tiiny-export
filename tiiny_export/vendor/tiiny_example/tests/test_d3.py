@@ -1,7 +1,7 @@
 """CPU checks for the D3 decision readout, whole-prompt prefill and image positions."""
 
 import json
-from contextlib import chdir, redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -53,9 +53,15 @@ class D3Tests(TestCase):
 
     def test_question_errors_do_not_truncate_or_skip_other_questions(self):
         self.model.tokenizer.encode.side_effect = [[1] * 7, [2] * 6]
-        questions = {"bad": {"type": "score", "criteria": ["bad"]}, "long": {"type": "noul"}, "ok": {"type": "noul"}}
+        questions = {
+            "bad": {"type": "score", "criteria": ["bad"]},
+            "non_json": {"type": "choice", "criteria": {"a": Path("a.png"), "b": None}},
+            "long": {"type": "noul"},
+            "ok": {"type": "noul"},
+        }
         result, _ = self.model.decide(state="", questions=questions)
-        self.assertEqual(result["answers"]["bad"]["error"], "invalid_question")
+        for key in ("bad", "non_json"):
+            self.assertEqual(result["answers"][key]["error"], "invalid_question")
         self.assertEqual(result["answers"]["long"]["error"], "max_length_exceeded")
         self.assertIn("noul", result["answers"]["ok"])
         self.model.prefill.run_named.assert_called_once()
@@ -70,8 +76,7 @@ class D3Tests(TestCase):
         self.assertEqual(result["legend"], {"0": "low", "1": "medium", "2": "high"})
 
     def test_image_features_reused_for_all_questions(self):
-        self.model.tokenizer.apply_chat_template.return_value = "<|image_pad|>"
-        self.model.tokenizer.apply_chat_template.side_effect = None
+        self.model.tokenizer.apply_chat_template = MagicMock(return_value="<|image_pad|>")
         self.model.tokenizer.encode.return_value = [1, 7, 2]
         processor = MagicMock(merge_size=2)
         processor.get_number_of_image_patches.return_value = 16
@@ -98,53 +103,43 @@ class D3Tests(TestCase):
 class D3DemoTests(TestCase):
     def test_required_arguments_and_removed_flags(self):
         required = ["--model-dir", "pkg", "--request", "-"]
-        for args in (required[:2], required[2:], [*required, "--image", "a.png"], [*required, "--profile"]):
-            with (
-                self.subTest(args=args),
-                patch("sys.argv", ["demo", *args]),
-                patch("sys.stdin", StringIO('{"state": "", "questions": {"q": {"type": "noul"}}}')),
-                patch.object(demo, "D3Model") as model,
-                redirect_stderr(StringIO()),
-            ):
-                with self.assertRaises(SystemExit) as error:
-                    demo.main()
-                self.assertEqual(error.exception.code, 2)
-                model.assert_not_called()
+        with patch.object(demo, "_read_request") as read, redirect_stderr(StringIO()):
+            for args in (required[:2], required[2:], [*required, "--image", "a.png"], [*required, "--profile"]):
+                with self.subTest(args=args), patch("sys.argv", ["demo", *args]):
+                    with self.assertRaises(SystemExit) as error:
+                        demo.main()
+                    self.assertEqual(error.exception.code, 2)
+            read.assert_not_called()
 
     def test_request_sources_and_image_paths(self):
-        request = {"state": "Check color", "questions": {"red": {"type": "noul"}}, "images": ["a.png"]}
+        questions = {"red": {"type": "noul"}}
+        request = json.dumps({"state": "file", "questions": questions, "images": ["a.png"]})
+        stdin = json.dumps({"state": "stdin", "questions": questions, "images": ["b.png"]})
         result = {"answers": {"red": {"noul": 0.9}}, "usage": {"input_tokens": 12, "output_tokens": 0}}
         stats = {"prefill_seconds": 0.2, "kernel_seconds": 0.1, "total_seconds": 0.3}
-        with TemporaryDirectory() as directory, chdir(directory), patch.object(demo, "setup_logging"):
-            source = Path("inputs/query.json")
-            source.parent.mkdir()
-            source.write_text(json.dumps(request), encoding="utf-8")
-            for path in ("inputs/a.png", "a.png", "b.png"):
-                Image.new("RGB", (32, 32)).save(path)
-            destination = Path("results/answer.json")
-            for filename, flags, expected in (
-                (str(source), [], ["inputs/a.png"]),
-                ("-", ["--output", str(destination), "--log-level", "debug"], ["a.png"]),
-                (str(source), ["--image-path", "b.png", "--image-path", "a.png"], ["b.png", "a.png"]),
+        with TemporaryDirectory() as directory, patch.object(demo, "setup_logging"):
+            source = Path(directory) / "query.json"
+            source.write_text(request, encoding="utf-8")
+            destination = Path(directory) / "results/answer.json"
+            cwd = Path.cwd()
+            for filename, flags, state, images in (
+                (source, [], "file", [source.parent / "a.png"]),
+                ("-", ["--output", str(destination), "--log-level", "debug"], "stdin", [cwd / "b.png"]),
+                (source, ["--image-path", "b.png", "--image-path", "a.png"], "file", [cwd / "b.png", cwd / "a.png"]),
             ):
                 with (
                     self.subTest(filename=filename, flags=flags),
-                    patch("sys.argv", ["demo", "--model-dir", "pkg", "--request", filename, *flags]),
-                    patch("sys.stdin", StringIO(json.dumps(request))),
+                    patch("sys.argv", ["demo", "--model-dir", "pkg", "--request", str(filename), *flags]),
+                    patch("sys.stdin", StringIO(stdin)),
                     patch.object(demo, "D3Model") as model,
                     redirect_stdout(StringIO()) as output,
                 ):
                     decide = model.return_value.__enter__.return_value.decide
                     decide.return_value = result, stats
                     demo.main()
+                    decide.assert_called_once_with(state=state, questions=questions, images=images)
                     if "--output" in flags:
                         self.assertEqual(output.getvalue(), "")
                         self.assertEqual(json.loads(destination.read_text(encoding="utf-8")), result)
                     else:
                         self.assertEqual(json.loads(output.getvalue()), result)
-                    decide.assert_called_once()
-                    kwargs = decide.call_args.kwargs
-                    self.assertEqual(kwargs["state"], request["state"])
-                    self.assertEqual(kwargs["questions"], request["questions"])
-                    paths = [Path(path).resolve() for path in kwargs["images"]]
-                    self.assertEqual(paths, [Path(path).resolve() for path in expected])

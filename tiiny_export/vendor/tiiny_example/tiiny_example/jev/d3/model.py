@@ -23,7 +23,15 @@ from tiiny_example.common.runtime.resources import SessionOwner
 from tiiny_example.common.runtime.session import HmSession
 from tiiny_example.common.runtime.weights import install_weight_packages
 from tiiny_example.common.tokenizers.tokenizer_utils import build_tokenizer_from_dir
-from tiiny_example.jev.d3.decision import FORMAT_ID, MAX_OPTIONS, answer, answer_codes, normalize_question, render
+from tiiny_example.jev.d3.decision import (
+    FORMAT_ID,
+    MAX_OPTIONS,
+    answer,
+    answer_codes,
+    describe,
+    normalize_question,
+    render,
+)
 
 
 logger = get_logger(__name__)
@@ -42,6 +50,9 @@ class D3Model(SessionOwner):
         self.config = config = json.loads((self.model_dir / "config.json").read_text(encoding="utf-8"))
         tokenizer_dir = self.model_dir / config["tokenizer_dir"]
         decision = json.loads((tokenizer_dir / "decision_config.json").read_text(encoding="utf-8"))
+        if not isinstance(decision, dict):
+            raise ValueError("D3 decision_config.json must contain an object")
+        decision.setdefault("prompt", "d3")
         expected = {
             "format_version": 1,
             "format_id": FORMAT_ID,
@@ -199,7 +210,7 @@ class D3Model(SessionOwner):
             raise ValueError("Expected a nonempty questions mapping")
         if any(not isinstance(key, str) or not key for key in questions):
             raise ValueError("Question IDs must be nonempty strings")
-        json.dumps(state, ensure_ascii=False, allow_nan=False)
+        state = None if state is None else describe(state)
         paths = []
         if images is not None:
             if isinstance(images, (str, bytes)) or not isinstance(images, Sequence):
@@ -236,7 +247,11 @@ class D3Model(SessionOwner):
                 if token_ids.count(self.config["image_token_id"]) != len(paths):
                     raise ValueError("D3 image placeholder count does not match supplied images")
             except ValueError as exc:
-                answers[key] = {"type": kind, "error": "invalid_question", "message": str(exc)}
+                answers[key] = {
+                    "type": kind if isinstance(kind, str) else None,
+                    "error": "invalid_question",
+                    "message": str(exc),
+                }
                 continue
             length = len(token_ids) - len(paths) + visual_tokens
             if length > self.context_length:

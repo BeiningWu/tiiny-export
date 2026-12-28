@@ -40,7 +40,8 @@ def build_groups(
             merge_size=MERGE_SIZE,
             expected_num_layers=cfg.vision_layers,
             export_fn=vision_export_fn,
-            int8=int8,
+            # An explicit vision group takes precedence over the global weight setting.
+            int8=int8 and not vision_groups,
             quant_groups=vision_groups or None,
         ),
         CraftBuildGroup(

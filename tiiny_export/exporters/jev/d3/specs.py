@@ -80,5 +80,4 @@ def get_vision_metadata(model_dir: str | Path) -> dict[str, int]:
     if metadata["out_hidden_size"] != int(config["text_config"]["hidden_size"]):
         raise ValueError("Vision merger output must match the text embedding width")
     metadata["image_token_id"] = int(config["image_token_id"])
-    metadata["vision_start_token_id"] = int(config["vision_start_token_id"])
     return metadata

@@ -37,10 +37,15 @@ class Question:
     legend: dict[str, str] | None = None
 
 
-def _describe(value: Any) -> str:
-    if isinstance(value, str):
-        return value
-    return json.dumps(value, ensure_ascii=False, allow_nan=False)
+def describe(value: Any, *, default: str | None = None, **json_options: Any) -> str:
+    """Keep strings verbatim and report serialization failures as input errors."""
+    try:
+        text = (
+            value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, allow_nan=False, **json_options)
+        )
+    except (TypeError, RecursionError) as exc:
+        raise ValueError(f"Expected a JSON value: {exc}") from exc
+    return default if default is not None and not value else text
 
 
 def normalize_question(question: Any) -> Question:
@@ -48,35 +53,33 @@ def normalize_question(question: Any) -> Question:
     if not isinstance(question, Mapping):
         raise ValueError("Expected a question object with a type")
     kind = question.get("type")
-    instructions = _describe(question.get("instructions") or "Choose the best matching option.")
+    instructions = describe(question.get("instructions"), default="Choose the best matching option.")
     criteria = question.get("criteria")
     if kind == "choice":
         if not isinstance(criteria, Mapping) or not 1 <= len(criteria) <= MAX_OPTIONS:
             raise ValueError(f"choice criteria must map 1 to {MAX_OPTIONS} option keys to descriptions")
         if any(not isinstance(key, str) or not key for key in criteria):
             raise ValueError("choice option keys must be nonempty strings")
-        texts = [key if value is None else f"{key}: {_describe(value)}" for key, value in criteria.items()]
+        texts = [key if value is None else f"{key}: {describe(value)}" for key, value in criteria.items()]
         return Question(kind, instructions, list(criteria), texts)
     if kind == "noul":
         if criteria is None:
             criteria = {}
         if not isinstance(criteria, Mapping) or set(criteria) - {"false", "true"}:
             raise ValueError('noul criteria may only describe "false" and "true"')
-        texts = [_describe(criteria.get("false") or "No / false"), _describe(criteria.get("true") or "Yes / true")]
+        texts = [
+            describe(criteria.get("false"), default="No / false"),
+            describe(criteria.get("true"), default="Yes / true"),
+        ]
         return Question(kind, instructions, ["false", "true"], texts)
     if kind == "score":
         if not isinstance(criteria, (list, tuple)) or not 2 <= len(criteria) <= 10:
             raise ValueError("score criteria must be an ordered list of 2 to 10 levels")
-        texts = [_describe(level) for level in criteria]
+        texts = [describe(level) for level in criteria]
         if not all(texts) or len(set(texts)) != len(texts):
             raise ValueError("score levels must be distinct and nonempty")
         # The prompt uses the original level text. The response uses a stable JSON legend.
-        legend = {
-            str(i): level
-            if isinstance(level, str)
-            else json.dumps(level, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-            for i, level in enumerate(criteria)
-        }
+        legend = {str(i): describe(level, sort_keys=True, separators=(",", ":")) for i, level in enumerate(criteria)}
         return Question(kind, instructions, list(legend), texts, legend)
     raise ValueError(f"Unsupported question type {kind!r}, expected choice, noul or score")
 
@@ -115,7 +118,7 @@ def render(
     """Place the image placeholders before the state and question in the user turn."""
     if len(codes) < len(question.texts):
         raise ValueError(f"Expected {len(question.texts)} answer codes, got {len(codes)}")
-    state_text = "(empty)" if state is None or state == "" else _describe(state)
+    state_text = "(empty)" if state is None or state == "" else describe(state)
     options = "\n".join(f"{code}: {text}" for code, text in zip(codes, question.texts))
     text = (
         f"State:\n{state_text}\n\nQuestion:\n{question.instructions}\n\nOptions:\n{options}\n\n"

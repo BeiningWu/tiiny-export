@@ -251,7 +251,6 @@ def build_golden_configs(tmp_path: Path, monkeypatch) -> dict[str, dict]:
     d.mkdir()
     config = {
         "image_token_id": 248056,
-        "vision_start_token_id": 248053,
         "text_config": {"hidden_size": 5120},
         "vision_config": {
             "depth": 27,

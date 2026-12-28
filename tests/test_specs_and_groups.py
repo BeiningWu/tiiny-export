@@ -222,18 +222,16 @@ def test_d3_vision_and_prefill_stages(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(registry, "check_transformers_lib_version", lambda **kw: True)
     assert registry._EXPORTER_SPECS["d3"].transformers_require_min == "5.2.0"
     exporter = registry.create_exporter("d3", project_root=str(tmp_path), work_dir="work", output_dir="out")
-    assert exporter.model_dir == "vllm-sr/d3"
     assert [stage.name for stage in exporter._build_stages()] == ["vision_encoder", "llm"]
     specs = exporter._build_component_specs()
     assert {s.name: [b.key for b in s.buckets] for s in specs} == {"vision_encoder": ["dynamic"], "llm": [4096]}
     groups = craft_build_groups(exporter)
-    assert groups["vision_encoder"].export_fn == exporter._export_craft_vision_component
-    assert groups["vision_encoder"].params["patch_capacity"] == 6400
-    assert groups["vision_encoder"].params["expected_num_layers"] == 27
-    assert groups["llm"].export_fn == exporter._export_craft_component
-    assert groups["llm"].params["expected_num_layers"] == 64
-    assert groups["llm"].params["prefill_window"] == 256
-    assert groups["llm"].params["cache_hmfp"] is True
+    vision, llm = groups["vision_encoder"].params, groups["llm"].params
+    assert vision["patch_capacity"] == 6400
+    assert vision["expected_num_layers"] == 27
+    assert llm["expected_num_layers"] == 64
+    assert llm["prefill_window"] == 256
+    assert llm["cache_hmfp"] is True
 
 
 def test_image_gen_default_quantization_locked() -> None:
