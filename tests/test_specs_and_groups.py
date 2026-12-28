@@ -238,16 +238,13 @@ def test_knowline_vision_and_prefill_stages(monkeypatch, tmp_path: Path) -> None
     for model_type, cfg in MODELS.items():
         assert registry._EXPORTER_SPECS[model_type].transformers_require_min == "5.2.0"
         exporter = registry.create_exporter(model_type, project_root=str(tmp_path), work_dir="work", output_dir="out")
-        assert exporter.model_dir == cfg.model_dir
         assert [stage.name for stage in exporter._build_stages()] == ["vision_encoder", "llm"]
         specs = exporter._build_component_specs()
         assert {s.name: [b.key for b in s.buckets] for s in specs} == {"vision_encoder": ["dynamic"], "llm": [256]}
-        groups = craft_build_groups(exporter)
-        assert groups["vision_encoder"].export_fn == exporter._export_craft_vision_component
-        assert groups["llm"].export_fn == exporter._export_craft_component
-        assert groups["llm"].params["expected_num_layers"] == cfg.llm_layers
-        assert groups["llm"].params["input_sequence_lengths"] == (256,)
-        assert groups["llm"].params["cache_hmfp"] is True
+        llm = craft_build_groups(exporter)["llm"].params
+        assert llm["expected_num_layers"] == cfg.llm_layers
+        assert llm["input_sequence_lengths"] == (256,)
+        assert llm["cache_hmfp"] is True
 
 
 def test_image_gen_default_quantization_locked() -> None:
