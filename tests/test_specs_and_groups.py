@@ -195,7 +195,7 @@ BASELINE_IMAGE_GEN_QUANT = {
 def test_all_model_types_specs_and_groups(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(registry, "check_transformers_lib_version", lambda **kw: True)
     model_types = registry.list_model_types()
-    assert len(model_types) == 84
+    assert len(model_types) == 85
     assert "muse_glimmer_1_5_30b" in model_types
 
     for model_type in model_types:
@@ -216,6 +216,24 @@ def test_all_model_types_specs_and_groups(monkeypatch, tmp_path: Path) -> None:
         owned = [comp for g in groups.values() for comp in g.components]
         assert len(owned) == len(set(owned)), f"{model_type}: duplicate ownership in {owned}"
         assert set(owned) == craft_specs, f"{model_type}: group coverage mismatch {set(owned)} vs {craft_specs}"
+
+
+def test_d3_vision_and_prefill_stages(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(registry, "check_transformers_lib_version", lambda **kw: True)
+    assert registry._EXPORTER_SPECS["d3"].transformers_require_min == "5.2.0"
+    exporter = registry.create_exporter("d3", project_root=str(tmp_path), work_dir="work", output_dir="out")
+    assert exporter.model_dir == "vllm-sr/d3"
+    assert [stage.name for stage in exporter._build_stages()] == ["vision_encoder", "llm"]
+    specs = exporter._build_component_specs()
+    assert {s.name: [b.key for b in s.buckets] for s in specs} == {"vision_encoder": ["dynamic"], "llm": [4096]}
+    groups = craft_build_groups(exporter)
+    assert groups["vision_encoder"].export_fn == exporter._export_craft_vision_component
+    assert groups["vision_encoder"].params["patch_capacity"] == 6400
+    assert groups["vision_encoder"].params["expected_num_layers"] == 27
+    assert groups["llm"].export_fn == exporter._export_craft_component
+    assert groups["llm"].params["expected_num_layers"] == 64
+    assert groups["llm"].params["prefill_window"] == 256
+    assert groups["llm"].params["cache_hmfp"] is True
 
 
 def test_image_gen_default_quantization_locked() -> None:

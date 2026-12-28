@@ -18,6 +18,7 @@ Pages are organized by exporter family. Types in one family share implementation
 - [Qwen3 MoE-VL](llm/qwen3_moe_vl.md)
 - [MiniCPM-V 4.5](llm/minicpmv4_5.md)
 - [MiniCPM-V 4.6](llm/minicpmv4_6.md)
+- [D3 Decision Model](jev/d3.md) (JEV)
 - [Shared LLM ABI](common/llm-abi.md): bucket capacity, valid lengths, padding and exported input names
 - [RoPE Conventions](common/rope.md): table lengths, layouts and shared helpers
 - [MiniCPM-OCR 1.0](ocr/minicpm_ocr.md)

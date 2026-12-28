@@ -148,6 +148,11 @@ _EXPORTER_SPECS: dict[str, ExporterSpec] = {
         "tiiny_export.exporters.llm.minicpmv4_6.exporter",
         transformers_require_min="5.7.0",
     ),
+    # ── JEV (vision + prefill scoring) ───────────────────────────
+    "d3": ExporterSpec(
+        "tiiny_export.exporters.jev.d3.exporter",
+        transformers_require_min="5.2.0",
+    ),
     # ── OCR (vision + image_llm) ──────────────────────────────────
     "minicpm_ocr": ExporterSpec(
         "tiiny_export.exporters.ocr.minicpm_ocr.exporter",

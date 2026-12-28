@@ -30,6 +30,7 @@ def _record_craft(
     *,
     group_dir: str | None = None,
     weight_options: dict | None = None,
+    assets: dict[str, str] | None = None,
 ) -> None:
     gd = group_dir or comp
     hmm = root / gd / f"{stem}.hmm"
@@ -51,7 +52,7 @@ def _record_craft(
         comp,
         hmms=hmms,
         ports=ports,
-        assets={},
+        assets=assets or {},
         index=str(idx),
         data=str(dat),
         request=req,
@@ -65,9 +66,11 @@ def _populate_from_specs(
     *,
     dynamic_ports_by_comp: dict[str, dict] | None = None,
     shared_group_components: dict[str, str] | None = None,
+    assets_by_comp: dict[str, dict[str, str]] | None = None,
 ) -> None:
     dynamic_ports_by_comp = dynamic_ports_by_comp or {}
     shared_group_components = shared_group_components or {}
+    assets_by_comp = assets_by_comp or {}
     for spec in exporter._build_component_specs():
         if not spec.enabled or spec.kind == "runtime":
             continue
@@ -87,6 +90,7 @@ def _populate_from_specs(
                 stem,
                 dynamic_ports_by_comp.get(spec.name, {}),
                 group_dir=shared_group_components.get(spec.name),
+                assets=assets_by_comp.get(spec.name),
             )
 
 
@@ -241,6 +245,38 @@ def build_golden_configs(tmp_path: Path, monkeypatch) -> dict[str, dict]:
     exp.hmm_target_dir = str(d)
     exp._get_current_time = lambda: "2026-01-01T00:00:00"
     results["qwen3_vl_4b"] = exp._build_config(reg)
+
+    # 7. d3
+    d = tmp_path / "d3"
+    d.mkdir()
+    config = {
+        "image_token_id": 248056,
+        "vision_start_token_id": 248053,
+        "text_config": {"hidden_size": 5120},
+        "vision_config": {
+            "depth": 27,
+            "hidden_size": 1152,
+            "num_heads": 16,
+            "patch_size": 16,
+            "temporal_patch_size": 2,
+            "in_channels": 3,
+            "spatial_merge_size": 2,
+            "num_position_embeddings": 2304,
+            "out_hidden_size": 5120,
+        },
+    }
+    (d / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    reg = ArtifactRegistry()
+    exp = registry.create_exporter("d3", project_root=str(d), work_dir="w", output_dir="o", model_dir=str(d))
+    _populate_from_specs(
+        exp,
+        reg,
+        d,
+        dynamic_ports_by_comp={"vision_encoder": {"active_patches": ACTIVE_1D}, "llm": {"active_tokens": ACTIVE_1D}},
+        assets_by_comp={"llm": exp.config.embeddings},
+    )
+    exp.hmm_target_dir = str(d)
+    results["d3"] = exp._build_config(reg)
 
     return results
 

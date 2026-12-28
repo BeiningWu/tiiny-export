@@ -116,6 +116,49 @@
       "vae": "vae/weights.bin.json"
     }
   },
+  "d3": {
+    "backend": "craft",
+    "context_length": 4096,
+    "dynamic_vision": {
+      "enabled": true,
+      "family": "qwen_vl",
+      "hmm_vision_path": "vision_encoder/vision_encoder_dynamic.hmm",
+      "max_image_tokens": 1600,
+      "max_patch_tokens": 6400,
+      "patch_capacity": 6400,
+      "ports_path": "vision_encoder/vision_encoder_dynamic.ports.json",
+      "window": 256
+    },
+    "embedding_path": "token_embedding.safetensors",
+    "hf_model_path": "d3",
+    "image_token_id": 248056,
+    "model_name": "d3",
+    "models": [
+      {
+        "dynamic": true,
+        "family": "qwen_vl",
+        "hmm_vision_path": "vision_encoder/vision_encoder_dynamic.hmm",
+        "max_image_tokens": 1600,
+        "max_patch_tokens": 6400,
+        "num_grid_per_side": 48,
+        "patch_capacity": 6400,
+        "ports_path": "vision_encoder/vision_encoder_dynamic.ports.json",
+        "window": 256
+      }
+    ],
+    "prefill_length": 4096,
+    "prefill_path": "llm/llm_4096.hmm",
+    "prefill_ports_path": "llm/llm_4096.ports.json",
+    "spatial_merge_size": 2,
+    "tokenizer_dir": "d3",
+    "vision_aligned_head_dim": 128,
+    "vision_head_dim": 72,
+    "vision_ports_path": "vision_encoder/vision_encoder_dynamic.ports.json",
+    "weight_manifests": {
+      "llm": "llm/weights.bin.json",
+      "vision_encoder": "vision_encoder/weights.bin.json"
+    }
+  },
   "ernie_image_turbo": {
     "constraints": {
       "max_height": 1536,
