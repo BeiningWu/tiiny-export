@@ -768,7 +768,7 @@ Xh2aError GraphInstance::validate_resources() const {
 }
 
 Xh2aError GraphInstance::prepare_launch(int64_t run_round) {
-    // Immutable allocations are pinned by the plan and instance. A reset invalidates all of them.
+    // Immutable allocations are pinned by the plan and instance. Only device loss invalidates them.
     if (device_->health_epoch() != resource_epoch_ || device_->health() == DeviceHealth::Lost) {
         return Xh2aError{
             .category      = ErrorCategory::Execution,

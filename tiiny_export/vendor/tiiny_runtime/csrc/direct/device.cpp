@@ -1075,18 +1075,22 @@ Xh2aError Xh2aDevice::execute_group(std::span<const KernelLaunchSpec> kernels, u
             }
         }
 
+        // An IPU reset preserves the open device and DDR. Report the fault to
+        // the caller without retiring allocations owned by the suspended graph.
+        DeviceHealth reported_health = health();
         ErrorReason reason = ErrorReason::KernelFailure;
         if (ioctl_err == ETIMEDOUT) {
             reason = ErrorReason::Timeout;
-            mark_health(DeviceHealth::ResetRequired, true);
+            reported_health = DeviceHealth::ResetRequired;
         } else if (ioctl_err == ECANCELED) {
             reason = ErrorReason::ResetInProgress;
-            mark_health(DeviceHealth::ResetInProgress, true);
+            reported_health = DeviceHealth::ResetInProgress;
         } else if (ioctl_err == EBUSY) {
             // The driver can reject a group before enqueue while quiescing. Never replay it.
             reason = ErrorReason::DeviceBusy;
         } else if (ioctl_err == ENODEV) {
             reason = ErrorReason::DeviceLost;
+            reported_health = DeviceHealth::Lost;
             mark_health(DeviceHealth::Lost, true);
         } else if (ioctl_err == EINTR) {
             reason = ErrorReason::TransferInterrupted;
@@ -1097,7 +1101,7 @@ Xh2aError Xh2aDevice::execute_group(std::span<const KernelLaunchSpec> kernels, u
         Xh2aError error{
             .category      = ErrorCategory::Execution,
             .reason        = reason,
-            .device_health = health(),
+            .device_health = reported_health,
             .device_id     = device_id_,
             .ioctl_errno   = ioctl_err,
             .group_result  = exec_cmd.cmd.result[0],
