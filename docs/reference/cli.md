@@ -18,7 +18,7 @@
 - **Multi-checkpoint paths**: `--tokenizer-dir`, `--extra-path`, `--codec-dir`, `--vae-dir`, `--preprocess-dir`, `--whisper-model-dir`.
 - [Muse Glimmer](../models/llm/muse_glimmer.md) accepts `--context-length` (default `64K`, maximum `256K`) and `--dflash2 DIR` to include a local assistant checkpoint.
 - **Stage & artifact control**: `--stages`, `--skip-stages`, `--reuse-artifacts`, `--skip-postprocess`, `--ui auto|rich|plain`.
-- **Environment check**: `export` and `stage` validate the active compiler environment (`tiiny-export-env` / Docker `/opt` `>= 0.2.0`, `tiiny_ir` API layout, `mlir_hmcc` Python ABI, and `hmcc-opt`) at startup before loading models; `list-stages` and `package` skip this check. Set `TIINY_EXPORT_SKIP_ENV_CHECK=1` to bypass when testing custom local HMCC builds.
+- **Environment check**: `export` and `stage` validate the active compiler environment (`tiiny-export-env` / Docker `/opt` `>= 0.3.0`, `tiiny_ir` API layout, `mlir_hmcc` Python ABI, and `hmcc-opt`) at startup before loading models; `list-stages` and `package` skip this check. Set `TIINY_EXPORT_SKIP_ENV_CHECK=1` to bypass when testing custom local HMCC builds.
 
 ## Workspaces and Artifacts
 

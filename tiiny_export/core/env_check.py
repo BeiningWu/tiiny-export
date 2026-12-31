@@ -14,7 +14,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-REQUIRED_ENV_MIN_VERSION = "0.2.0"
+REQUIRED_ENV_MIN_VERSION = "0.3.0"
 SKIP_ENV_CHECK_VAR = "TIINY_EXPORT_SKIP_ENV_CHECK"
 
 _ENV_DIST = "tiiny-export-env"
@@ -111,7 +111,7 @@ def _read_root_version_file(root: Path | None) -> str | None:
 
 
 def check_compiler_environment() -> None:
-    """Verify compiler package versions, ``tiiny_ir`` 0.2+ API layout, ``mlir_hmcc`` ABI, and ``hmcc-opt``."""
+    """Verify compiler package versions, ``tiiny_ir`` 0.3+ API layout, ``mlir_hmcc`` ABI, and ``hmcc-opt``."""
     if _should_skip_check():
         logger.info("Skipping compiler environment check (%s is set)", SKIP_ENV_CHECK_VAR)
         return
@@ -156,7 +156,7 @@ def check_compiler_environment() -> None:
     if root_stamp:
         _check_version_floor(root_stamp, label=f"Toolchain ({initial_root / 'VERSION'})", mode=mode)
 
-    # 3. Check tiiny_ir presence and 0.2.0+ refactored module/backend contract.
+    # 3. Check tiiny_ir presence and 0.3.0+ refactored module/backend contract.
     try:
         tir = importlib.import_module("tiiny_ir")
     except ModuleNotFoundError as exc:
@@ -184,7 +184,9 @@ def check_compiler_environment() -> None:
     hdpl_root_fn = getattr(toolchain_mod, "hdpl_root", None)
     tool_path_fn = getattr(toolchain_mod, "tool_path", None)
     missing_symbols = [
-        sym for sym in ("BuildOptions", "ExternalStage", "GraphBuilder", "Stage") if not hasattr(tir, sym)
+        sym
+        for sym in ("BuildOptions", "ExternalStage", "ExternalStageV2", "GraphBuilder", "LayerBinding", "Stage")
+        if not hasattr(tir, sym)
     ]
     if not callable(hdpl_root_fn) or not callable(tool_path_fn) or missing_symbols:
         detail = f"missing {', '.join(missing_symbols)}" if missing_symbols else "incomplete toolchain helpers"

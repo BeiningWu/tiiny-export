@@ -4,15 +4,19 @@ Model export, offline quantization, and native NPU compilation toolkit for **Tii
 
 ## Change Log
 
-- [2026/12/21] Compilers update to 0.2.0, please update your compiler & whl package to the latest.
+- [2026/12/30] Compilers update to 0.3.0 for `tiiny-kernel` component; please update your Docker image & whl packages to the latest.
+- [2026/12/21] Compilers update to 0.2.0.
 - [2026/12/06] Tiiny-export project init.
 
 ## Key Features
 
 - **Multi-Modal Exporters**: 80+ built-in exporters across LLM, VLM, embedding/reranker, OCR, image generation, TTS, and ASR ([Supported Models](docs/models/README.md)).
 - **Custom Model Graphs**: Define your own static NPU graphs and weight bindings in Python with [`tiiny_craft`](tiiny_export/vendor/tiiny_craft/README.md) ([Craft Guide](docs/exporter/craft.md)).
+- **Optional Custom NPU Kernels (Beta)**: Write fused XH2 vector/tensor/DMA kernels via [`tiiny-kernels`](tiiny-kernels/README.md) and enable optimized kernel paths with `CompilePolicy` (`use_tiiny_kernels=True`).
 - **Offline Quantization**: 4–8 bit weights (`--weight-bits` / `--int8`), 8/16-bit activations (`--act-bits`), and per-group (`--quant-groups`) quantization; BF16 checkpoints are recommended for conversion.
 - **Cross-Platform Export & On-Device Demos**: Offline compilation on Linux (`x86_64` / `aarch64`) and macOS (`arm64`), with Tiiny Pocket runtime demos in [`tiiny_example`](tiiny_export/vendor/tiiny_example/README.md).
+
+> **Note (`tiiny-kernels` Beta Status):** `tiiny-kernels` is currently in **beta**. Its Python/C++ APIs, operator contracts, weight layouts, and internal architecture are actively evolving and may undergo breaking changes in future releases. Exercise caution before introducing large-scale downstream code dependencies on `tiiny-kernels`; default native Craft export (`use_tiiny_kernels=False`) remains the stable baseline path.
 
 ## Contents
 

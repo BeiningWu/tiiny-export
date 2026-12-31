@@ -41,18 +41,22 @@ _EXPORTER_SPECS: dict[str, ExporterSpec] = {
     "qwen3_0.6b": ExporterSpec(
         "tiiny_export.exporters.llm.qwen3.exporter",
         transformers_require_min="4.57.6",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "qwen3_4b": ExporterSpec(
         "tiiny_export.exporters.llm.qwen3.exporter",
         transformers_require_min="4.57.6",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "qwen3_8b": ExporterSpec(
         "tiiny_export.exporters.llm.qwen3.exporter",
         transformers_require_min="4.57.6",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "qwen3_30b_a3b": ExporterSpec(
         "tiiny_export.exporters.llm.qwen3_moe.exporter",
         transformers_require_min="5.0.0",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "qwen3_5_0.8b": ExporterSpec(
         "tiiny_export.exporters.llm.qwen3_5.exporter",
@@ -84,13 +88,13 @@ _EXPORTER_SPECS: dict[str, ExporterSpec] = {
     ),
     "qwen4_35b_a3b": ExporterSpec(
         "tiiny_export.exporters.llm.qwen4_moe.exporter",
-        "Qwen4MoeExporter",
-        "qwen4_35b_a3b",
+        transformers_require_min="5.0.0",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "qwen4_35b_a3b_256k": ExporterSpec(
         "tiiny_export.exporters.llm.qwen4_moe.exporter",
-        "Qwen4MoeExporter",
-        "qwen4_35b_a3b_256k",
+        transformers_require_min="5.0.0",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "qwen3_6_35b_a3b": ExporterSpec(
         "tiiny_export.exporters.llm.qwen3_5_moe.exporter",
@@ -120,14 +124,17 @@ _EXPORTER_SPECS: dict[str, ExporterSpec] = {
     "gemma4_26b_a4b": ExporterSpec(
         "tiiny_export.exporters.llm.gemma4.exporter",
         transformers_require_min="5.16.1",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "gemma4_31b": ExporterSpec(
         "tiiny_export.exporters.llm.gemma4.exporter",
         transformers_require_min="5.16.1",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "gemma4_12b": ExporterSpec(
         "tiiny_export.exporters.llm.gemma4.exporter",
         transformers_require_min="5.16.1",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "gemma4_e2b": ExporterSpec(
         "tiiny_export.exporters.llm.gemma4_e.exporter",
@@ -399,6 +406,8 @@ def create_exporter(
     for key in ("context_length", "dflash2"):
         if (exporter_kwargs or {}).get(key) is not None and key not in spec.exporter_kwargs:
             raise ValueError(f"{model_type} does not support --{key.replace('_', '-')}")
+    if (exporter_kwargs or {}).get("use_tiiny_kernels") and "use_tiiny_kernels" not in spec.exporter_kwargs:
+        raise ValueError(f"{model_type} does not support use_tiiny_kernels")
 
     spec.check_transformers_version()
 

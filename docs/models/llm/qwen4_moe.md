@@ -40,7 +40,8 @@ tiiny-export \
 
 - Export requires sufficient host RAM/disk for the 128 PLE shards (~160 GB free disk recommended; PLE shards are quantized streaming shard-by-shard to 11.52 GB `Q4_0`).
 - Both `"full_attention"` and `"indexed_attention"` (emitted when re-saving `config.json` via `transformers >= 5.26`) are normalized automatically.
-- QSA Indexer (`indexer_budget=2048`) is not required on NPU; Craft executes dense causal `FlashAttention` over the 10 full-attention layers with HMFP8 KV cache (~1.34 GB at 128K context).
+- QSA Indexer (`indexer_budget=2048`) is optional on the default native Craft path (which executes dense causal `FlashAttention` over the 10 full-attention layers with HMFP8 KV cache).
+- Passing `--use-tiiny-kernels` (or `use_tiiny_kernels=True`) enables optional `tiiny-kernels` external stages via `CompilePolicy`: independent W4/W8 routed and shared MoE (`SmallBatchMoEOp` with shared overlap and `PrefillMoEOp` with `balanced` W4/W4 or `grouped` schedules), `T1` GDN decode, dense causal attention (`context_length=2048`), and QSA indexed attention (`context_length=8192` when checkpoint indexer weights are present), automatically falling back to native HMCC for unsupported shapes or precisions.
 
 ## Optional one-token decoder
 

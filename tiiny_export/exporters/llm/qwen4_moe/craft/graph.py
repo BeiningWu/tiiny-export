@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import tiiny_ir as tir
 
@@ -25,6 +25,11 @@ from tiiny_export.exporters.llm.qwen4_moe.craft.model import (
     Qwen4MoeShortlistHead,
     Qwen4MoeStreamExpand,
 )
+
+
+if TYPE_CHECKING:
+    from tiiny_export.exporters.common.craft.packed import PackedWeight
+    from tiiny_export.exporters.llm.qwen4_moe.craft.kernel_graph import Qwen4MoeKernelStages
 
 
 @dataclass(frozen=True)
@@ -77,6 +82,7 @@ class Qwen4MoePrecision:
 class Qwen4MoeBuild:
     program: tir.Program
     registry: BindingRegistry
+    packed_weights: tuple[PackedWeight, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -86,6 +92,7 @@ class Qwen4MoeGraph:
     context_length: int
     precision: Qwen4MoePrecision
     shortlist: bool = False
+    kernel_stages: Qwen4MoeKernelStages | None = None
 
     def __post_init__(self) -> None:
         if self.shortlist and self.sequence_length != 1:
@@ -142,6 +149,10 @@ class Qwen4MoeGraph:
         from tiiny_export.exporters.llm.qwen4_moe.craft.weights import register_constants
 
         bindings = nn.ModelBindings()
+        if self.kernel_stages is not None and self.kernel_stages.any_active:
+            from tiiny_export.exporters.llm.qwen4_moe.craft.kernel_graph import build_qwen4_kernel_program
+
+            return build_qwen4_kernel_program(self, bindings)
         program = self._build_program(bindings)
         register_constants(self, bindings.registry)
         return Qwen4MoeBuild(program, bindings.finish())

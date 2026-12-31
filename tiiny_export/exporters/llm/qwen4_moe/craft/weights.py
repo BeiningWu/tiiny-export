@@ -209,6 +209,8 @@ def register_constants(graph: Any, registry: BindingRegistry) -> None:
 
     chunk_scale = np.array([1.0 / np.sqrt(config.linear_key_head_dim)], dtype=np.float16)
     registry.register_constant("model.gdn.chunk_scale", shape=(1,), dtype="float16", builder=_constant(chunk_scale))
+    attn_q_scale = np.array([1.0 / np.sqrt(config.head_dim)], dtype=np.float16)
+    registry.register_constant("model.attn.q_scale", shape=(1,), dtype="float16", builder=_constant(attn_q_scale))
     registry.register_constant(
         "model.gdn.minus_one", shape=(1,), dtype="float16", builder=_constant(np.array([-1.0], dtype=np.float16))
     )

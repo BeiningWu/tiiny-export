@@ -26,8 +26,10 @@ class Qwen4MoeExporter(BaseTextLLMExporter):
         model_dir: str | None = None,
         int8: bool = False,
         quant_groups: dict | None = None,
+        use_tiiny_kernels: bool = False,
     ) -> None:
         self._ple_assets: dict[str, str] = {}
+        self.use_tiiny_kernels = bool(use_tiiny_kernels)
         super().__init__(
             model_type,
             config=self.model_configs[model_type],
@@ -56,6 +58,7 @@ class Qwen4MoeExporter(BaseTextLLMExporter):
             vision_export_fn=self._export_craft_vision_component if self._has_vision() else None,
             int8=self.int8,
             quant_groups=self.quant_groups,
+            use_tiiny_kernels=self.use_tiiny_kernels,
         )
 
     def _export_craft_component(self, **params):

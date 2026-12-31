@@ -101,10 +101,24 @@ class Qwen4MoeCraftConfig:
     attention_bias: bool = False
     rope_type: str = "default"
     checkpoint_prefix: str = "model.language_model"
+    indexer_n_heads: int = 0
+    indexer_kv_heads: int = 0
+    indexer_head_dim: int = 0
+    indexer_compress_ratio: int = 0
+    indexer_budget: int = 0
 
     @property
     def hc_hidden_size(self) -> int:
         return self.hc_count * self.hidden_size
+
+    @property
+    def has_qsa_indexer(self) -> bool:
+        return (
+            self.indexer_n_heads == 4
+            and self.indexer_kv_heads == 1
+            and self.indexer_head_dim == 128
+            and self.indexer_compress_ratio == 4
+        )
 
     @property
     def ple_layer_idx(self) -> int | None:
@@ -163,6 +177,11 @@ class Qwen4MoeCraftConfig:
             attention_bias=bool(text.get("attention_bias", False)),
             rope_type=str(rope.get("rope_type", "default")),
             checkpoint_prefix=checkpoint_prefix,
+            indexer_n_heads=int(text.get("indexer_n_heads", 0)),
+            indexer_kv_heads=int(text.get("indexer_kv_heads", 0)),
+            indexer_head_dim=int(text.get("indexer_head_dim", 0)),
+            indexer_compress_ratio=int(text.get("indexer_compress_ratio", 0)),
+            indexer_budget=int(text.get("indexer_budget", 0)),
         )
 
     def validate(self, *, context_length: int, sequence_lengths: tuple[int, ...]) -> None:

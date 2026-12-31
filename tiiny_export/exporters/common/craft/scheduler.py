@@ -656,9 +656,7 @@ class CraftAsyncScheduler:
             on_error=on_error,
         )
         self._groups.append(job)
-        cls = type(pipeline)
-        qualname = f"{cls.__module__}:{cls.__qualname__}"
-        init_kwargs = pipeline.worker_kwargs()
+        request = pipeline.worker_request()
         warm_hints = CraftWarmCacheHints(cache_dir, cache_fingerprint)
         display = active_display()
         for index, spec in enumerate(specs):
@@ -675,8 +673,7 @@ class CraftAsyncScheduler:
                     spec=spec,
                     block_sigs=block_sigs,
                     worker_kwargs={
-                        "pipeline_class": qualname,
-                        "pipeline_kwargs": init_kwargs,
+                        **request,
                         "graph_name": spec.name,
                         "cache_dir": str(cache_dir),
                         "debug_dir": str(ir_root),
@@ -805,7 +802,7 @@ class CraftAsyncScheduler:
         if diagnostics is None:
             raise RuntimeError("parallel Craft scheduling requires an active run context")
         requests = self._ensure_requests_dir()
-        worker_fn = "tiiny_export.exporters.common.craft.pipeline:_compile_graph_worker"
+        worker_fn = "tiiny_export.exporters.common.craft.worker:_compile_graph_worker"
 
         while self._pending and self._available_slots() > 0:
             sigs_by_pos = {pos: item.block_sigs for pos, item in enumerate(self._pending)}
@@ -939,12 +936,10 @@ class CraftAsyncScheduler:
                     stream,
                     protocol=pickle.HIGHEST_PROTOCOL,
                 )
-            cls = type(job.pipeline)
             mat_budget = mat_limit if not self._active and not self._pending else self._worker_budget
             mat_jobs = compute_worker_jobs(24, mat_budget)
             kwargs = dict(
-                pipeline_class=f"{cls.__module__}:{cls.__qualname__}",
-                pipeline_kwargs=job.pipeline.worker_kwargs(),
+                **job.pipeline.worker_request(),
                 cache_dir=str(job.cache_dir),
                 compiled_path=str(compiled_path),
                 output_dir=str(job.output_dir),
@@ -955,7 +950,7 @@ class CraftAsyncScheduler:
             record = diagnostics.start_phase("materialize", job.group_name, artifact_directory=job.output_dir)
             log_path = diagnostics.directory / record["log"]
             process = start_task(
-                "tiiny_export.exporters.common.craft.pipeline:_materialize_bundle_worker",
+                "tiiny_export.exporters.common.craft.worker:_materialize_bundle_worker",
                 kwargs,
                 log=log_path,
                 requests=requests,
