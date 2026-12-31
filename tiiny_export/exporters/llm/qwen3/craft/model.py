@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Generic, TypeVar
 
 from tiiny_craft import (
+    CheckpointBinding,
     DerivedConstant,
     DynamicSlice,
     FlashAttention,
@@ -303,31 +304,38 @@ class Qwen3DecoderLayer(nn.Model):
         return add(attended, self.mlp.forward(self.post_attention_layernorm(attended)))
 
 
+class Qwen3HeadNorm(nn.RMSNorm):
+    @component
+    def forward(self, hidden: Tensor) -> Tensor:
+        return super().forward(hidden)
+
+
+class Qwen3Projection(nn.Linear):
+    @component
+    def forward(self, hidden: Tensor) -> Tensor:
+        return super().forward(hidden)
+
+
 class Qwen3Head(nn.Model):
-    """Final RMSNorm and LM head, one stage with a single constants row."""
+    """The native head captures both components in one stage."""
 
     def __init__(self, config: Qwen3CraftConfig, *, bits: int) -> None:
-        self.norm = nn.RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
-        self.lm_head = nn.Linear(
+        self.norm = Qwen3HeadNorm(config.hidden_size, eps=config.rms_norm_eps)
+        self.norm.set_checkpoint_bindings({"weight": CheckpointBinding("model.norm.weight", absolute=True)})
+        self.lm_head = Qwen3Projection(
             config.hidden_size,
             config.vocab_size,
             bias=False,
+            source="model.embed_tokens.weight" if config.tie_word_embeddings else "lm_head.weight",
             precision=QuantizationPolicy(weights=WeightQuantization(bits)),
         )
-        from tiiny_craft import CheckpointBinding
 
-        self.set_checkpoint_bindings(
-            {
-                "norm.weight": CheckpointBinding("model.norm.weight", absolute=True),
-                "lm_head.weight": CheckpointBinding(
-                    "model.embed_tokens.weight" if config.tie_word_embeddings else "lm_head.weight", absolute=True
-                ),
-            }
-        )
+    def project(self, hidden: Tensor) -> Tensor:
+        return self.lm_head(self.norm(hidden))
 
     @component(checkpoint="")
     def forward(self, hidden: Tensor) -> Tensor:
-        return self.lm_head(self.norm(hidden))
+        return self.project(hidden)
 
 
 class Qwen3Model(nn.Module):
@@ -345,7 +353,7 @@ class Qwen3Model(nn.Module):
         attention_qkvp_bits: int,
     ) -> None:
         self.layers = nn.ModuleList(
-            (
+            tuple(
                 Qwen3DecoderLayer(
                     config,
                     sequence_length=sequence_length,
@@ -367,7 +375,7 @@ class Qwen3Model(nn.Module):
         hidden: Tensor,
         caches: tuple[CachePorts[Tensor], ...],
         shared: SharedPorts[Tensor],
-    ) -> Tensor:
+    ) -> dict[str, Tensor]:
         for layer, cache in zip(self.layers, caches, strict=True):
             hidden = layer(hidden, cache, shared)
-        return self.head(hidden)
+        return {"logits": self.head(hidden)}

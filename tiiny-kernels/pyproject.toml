@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tiiny-kernels"
+version = "0.28.0"
+requires-python = ">=3.11"
+description = "Python DSL, C++ kernels and Tiiny IR external stages for XH2"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+
+[project.scripts]
+tk = "tiiny_kernels.cli:main"
+
+[project.optional-dependencies]
+evaluation = ["numpy"]
+
+[tool.setuptools.packages.find]
+include = ["tiiny_kernels", "tiiny_kernels.*"]
+
+[tool.setuptools.package-data]
+"tiiny_kernels" = ["py.typed"]
+"*" = [
+    "*.cpp",
+    "*.h",
+    "exp.npy",
+    "csrc/*.cpp",
+    "csrc/*.h",
+    "include/tiiny/*.h",
+    "include/tiiny/xh2/**/*.h",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

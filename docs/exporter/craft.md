@@ -23,7 +23,11 @@ ComponentSpec / CraftBuildGroup
 
 - `build_graphs()` reads model configuration and tensor headers only; checkpoint payloads are deferred until bundle materialization.
 - Representative compile samples are decoupled from deployment checkpoint tensors so warm compilation can reuse block and schedule caches without reading weights.
-- Cache directories follow `CraftCacheLayout`: `sdk/`, `compile_samples/<group>/`, `quantized_params/<group>/`, and `baked_params/<group>/`.
+- Cache directories follow `CraftCacheLayout`: `sdk/`, `compile_samples/<group>/`, `quantized_params/<group>/`, `baked_params/<group>/`, and `tiiny_kernels/`.
+
+### External XH2 Kernels (`tiiny-kernels`)
+
+Models may replace individual stages with compiled C++20 / Python DSL kernels from the workspace package [tiiny-kernels](../../tiiny-kernels/README.md) ([XH2 Basics](../../tiiny-kernels/docs/xh2-basics.md), [Architecture](../../tiiny-kernels/ARCHITECTURE.md), [Operator Catalog](../../tiiny-kernels/docs/operators.md), [ISA Reference](../../tiiny-kernels/docs/isa.md)) through `tiiny_ir` `ExternalStage` (V1) or `ExternalStageV2` (V2, for weighted/multi-output/workspace stages and `PackedWeight` bindings). `CraftExportPipeline.kernel_candidates()` and `CompilePolicy` resolve routing in the parent process, compile active kernels once under `CraftCacheLayout.tiiny_kernels`, freeze `ResolvedKernelBinding` digests across parallel workers, and keep `tiiny_kernels` imports lazy for package-only runs.
 
 ## Supported Models
 

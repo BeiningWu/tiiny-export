@@ -3,24 +3,25 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any
 
 import tiiny_ir as tir
 
 from tiiny_craft import (
+    HMFP,
     Slice,
     Tensor,
     concat,
     full,
     grouped_q_top_p_attention,
+    matmul,
     nn,
     pack_hmfp8,
+    pad,
     reduce_mean,
     reshape,
     transpose,
 )
 from tiiny_craft import static_attention as craft_static_attention
-from tiiny_craft.runtime.dispatch import operation, register
 from tiiny_export.exporters.common.craft.windowing import BackendKind
 
 
@@ -45,24 +46,6 @@ def pack_kv_if_hmfp8(key: Tensor, value: Tensor, *, kv_precision: str) -> tuple[
     return key, value
 
 
-def _lower_packed_kv_cache(
-    new: Any,
-    cache: Any,
-    *,
-    valid_length: Any,
-    current_length: Any,
-    bfp_axis: int,
-    floor64: bool = False,
-) -> Any:
-    from mlir_hmcc.dialects import xh2
-
-    kwargs: dict[str, Any] = {"bfp_axis": bfp_axis}
-    if floor64:
-        kwargs["old_cache_len_type"] = xh2.KvCacheOldCacheLenType.Floor64
-    return xh2.KvCacheOp(cache.type, new, current_length, cache, valid_length, 2, **kwargs).result
-
-
-@operation(_lower_packed_kv_cache)
 def packed_kv_cache(
     new: Tensor,
     cache: Tensor,
@@ -71,33 +54,12 @@ def packed_kv_cache(
     current_length: Tensor,
     bfp_axis: int,
     floor64: bool = False,
-) -> Tensor: ...
+) -> Tensor:
+    from tiiny_kernels.craft import packed_kv_cache as append_packed
 
-
-@register(packed_kv_cache)
-def _torch_packed_kv_cache(
-    context: Any,
-    new: Any,
-    cache: Any,
-    *,
-    valid_length: Any,
-    current_length: Any,
-    bfp_axis: int,
-    floor64: bool = False,
-) -> Any:
-    del context, bfp_axis
-    start = int(valid_length.reshape(-1)[0].item())
-    if floor64:
-        start = (start // 64) * 64
-    count = int(current_length.reshape(-1)[0].item())
-    if start < 0 or count < 0 or start + count > cache.shape[2] or count > new.shape[2]:
-        raise ValueError(
-            f"packed_kv_cache bounds out of range: start={start}, count={count}, "
-            f"new={tuple(new.shape)}, cache={tuple(cache.shape)}"
-        )
-    if count > 0:
-        cache[:, :, start : start + count, :].copy_(new[:, :, :count, :])
-    return cache
+    return append_packed(
+        new, cache, valid_length=valid_length, current_length=current_length, bfp_axis=bfp_axis, floor64=floor64
+    )
 
 
 def qkv_workspace_specs(
@@ -372,3 +334,108 @@ class MeanGroupedAttentionStage(GroupedAttentionStage):
                 grid = Slice(1, self.prefix // tile, blocks)(grid)
             unpacked.append(transpose(grid, (0, 2, 1, 3)))
         return unpacked[0], unpacked[1]
+
+
+class RoutingScoresStage(nn.Model):
+    """Lightweight Q768 x K1024 (4-head grouped) routing score stage for external sparse attention."""
+
+    def __init__(
+        self,
+        *,
+        heads: int,
+        capacity: int,
+        width: int,
+        mean_tiles: tuple[int, int] = (128, 1024),
+        score_cols: int = 128,
+    ) -> None:
+        if heads % 4 or capacity % 1024 or 768 % mean_tiles[0] or 1024 % mean_tiles[1]:
+            raise ValueError(
+                f"{type(self).__name__} requires 4-head groups, K1024-aligned capacity and compatible means"
+            )
+        self.heads = heads
+        self.capacity = capacity
+        self.width = width
+        self.mean_tiles = mean_tiles
+        self.q_pairs = (capacity + 767) // 768
+        self.kv_blocks = capacity // 1024
+        self.score_cols = score_cols
+        if self.kv_blocks > self.score_cols:
+            raise ValueError(f"kv_blocks ({self.kv_blocks}) exceeds score_cols ({self.score_cols})")
+
+    def forward(self, q_mean: Tensor, k_mean: Tensor) -> Tensor:
+        q_count = self.capacity // self.mean_tiles[0]
+        q_grid = reshape(q_mean, (1, q_count, self.heads, self.width))
+        ratio_q = 768 // self.mean_tiles[0]
+        if ratio_q > 1:
+            full_q, tail_q = divmod(q_count, ratio_q)
+            parts = []
+            if full_q:
+                groups = reshape(Slice(1, 0, full_q * ratio_q)(q_grid), (1, full_q, ratio_q, self.heads, self.width))
+                parts.append(reduce_mean(groups, 2))
+            if tail_q:
+                parts.append(
+                    reshape(reduce_mean(Slice(1, full_q * ratio_q, q_count)(q_grid), 1), (1, 1, self.heads, self.width))
+                )
+            q_grid = parts[0] if len(parts) == 1 else concat(parts, 1)
+        qm = transpose(q_grid, (0, 2, 1, 3))
+
+        k_count = self.capacity // self.mean_tiles[1]
+        k_grid = reshape(k_mean, (1, k_count, self.heads, self.width))
+        ratio_k = 1024 // self.mean_tiles[1]
+        if ratio_k > 1:
+            k_grid = reduce_mean(
+                reshape(k_grid, (1, self.kv_blocks, ratio_k, self.heads, self.width)),
+                2,
+            )
+        km = transpose(k_grid, (0, 2, 3, 1))
+        pad_cols = self.score_cols - self.kv_blocks
+        if pad_cols:
+            km = pad(km, (0, pad_cols), value=0)
+        scores = matmul(qm, km, precision=HMFP(8, 8))
+        scores = reshape(scores, (1, self.heads // 4, 4, self.q_pairs, self.score_cols))
+        return reduce_mean(scores, 2)
+
+
+class SparseAttentionReferenceStage(nn.Model):
+    """Capture-only semantic reference for external sparse attention (7 inputs -> attention output)."""
+
+    def __init__(
+        self,
+        *,
+        heads: int,
+        width: int,
+        capacity: int,
+        tiles: tuple[int, int] = (384, 1024),
+        head_tile: int = 4,
+    ) -> None:
+        self.heads = heads
+        self.width = width
+        self.capacity = capacity
+        self.tiles = tiles
+        self.head_tile = head_tile
+
+    def forward(
+        self,
+        query: Tensor,
+        key: Tensor,
+        value: Tensor,
+        mask: Tensor,
+        active: Tensor,
+        routing_scores: Tensor,
+        requested_p: Tensor,
+    ) -> Tensor:
+        del routing_scores, requested_p
+        return static_attention(
+            query,
+            key,
+            value,
+            mask,
+            active,
+            heads=self.heads,
+            width=self.width,
+            capacity=self.capacity,
+            tiles=self.tiles,
+            prescaled=True,
+            head_tile=self.head_tile,
+            active_query=True,
+        )

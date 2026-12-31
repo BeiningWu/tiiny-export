@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tiiny-export"
-version = "0.2.0"
+version = "0.3.0"
 description = "Export and compile HuggingFace models for Tiiny Pocket."
 readme = "README.md"
 license = "Apache-2.0"
@@ -33,6 +33,7 @@ license-files = [
 requires-python = ">=3.12,<3.15"
 dependencies = [
     "tiiny-craft",
+    "tiiny-kernels>=0.28.0",
     # ---------- PyTorch stack; choose CUDA/CPU wheel via package index ----------
     "torch>=2.4,<3",
     "torchvision>=0.19",
@@ -106,7 +107,7 @@ dependencies = [
 [project.optional-dependencies]
 cpu = ["torch>=2.4,<3", "torchvision>=0.19", "torchaudio>=2.4,<3"]
 cuda = ["torch>=2.4,<3", "torchvision>=0.19", "torchaudio>=2.4,<3"]
-env = ["tiiny-export-env>=0.2.0"]
+env = ["tiiny-export-env>=0.3.0"]
 dev = [
     "ruff>=0.11",
     "black",
@@ -155,7 +156,7 @@ target-version = "py312"
 select = ["E", "F", "I"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["tiiny_export", "tiiny_craft"]
+known-first-party = ["tiiny_export", "tiiny_craft", "tiiny_kernels"]
 lines-after-imports = 2
 
 [tool.ruff.format]
@@ -172,6 +173,12 @@ profile = "black"
 line_length = 120
 ensure_newline_before_comments = true
 
+[tool.pytest.ini_options]
+# The vendored tiiny_example tests need that package installed (see its README); run them from its directory.
+testpaths = ["tests"]
+# tests/ imports the repo-root `scripts` package.
+pythonpath = ["."]
+
 # ── uv ───────────────────────────────────────────────────────────────
 [tool.uv]
 package = true
@@ -179,11 +186,12 @@ package = true
 conflicts = [[{ extra = "cpu" }, { extra = "cuda" }]]
 
 [tool.uv.workspace]
-members = ["tiiny_export/vendor/tiiny_craft"]
+members = ["tiiny_export/vendor/tiiny_craft", "tiiny-kernels"]
 
 # Keep the default PyPI/CUDA resolution; opt into CPU wheels with --extra cpu.
 [tool.uv.sources]
 tiiny-craft = { workspace = true }
+tiiny-kernels = { workspace = true }
 torch = [{ index = "pytorch-cpu", extra = "cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
 torchvision = [{ index = "pytorch-cpu", extra = "cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
 torchaudio = [{ index = "pytorch-cpu", extra = "cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]

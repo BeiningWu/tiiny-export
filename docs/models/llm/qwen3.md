@@ -29,6 +29,8 @@ tiiny-export --model-type qwen3_0.6b --model-dir /models/Qwen3-0.6B --output-nam
 - Weights default to 4-bit `ssfp` (`--int8` selects 8-bit). Quant groups are `attention` and `mlp`. Native Craft defaults to HMFP KV caches.
 - Supports tied or untied input embeddings and LM-head weights, and rejects checkpoints with non-SiLU activations, attention bias, sliding windows or dynamic RoPE.
 - RoPE covers `max(context_length, max_position_embeddings)`; validate quantized accuracy on target runtime before deployment.
+- Optional `use_tiiny_kernels=True` (Python API / `Qwen3CraftPipeline`) enables whole-layer W4–W8 `tiiny-kernels` (`FusedW4AttentionOp`, `GenericW4MlpOp`, and explicit weighted RMSNorm `head_norm`) via `CompilePolicy` (requires `tiiny_ir` with `ExternalStageV2`); default export leaves native Craft unchanged.
+- D128 fused HMFP8 attention shares one FP16 value tail (`v_tail_i`) per layer between prefill and decode; rebuild both buckets together and follow the [64-token rollback rule](../common/llm-abi.md#fused-craft-kv-cache).
 - See [Craft backend](../../exporter/craft.md), [CLI reference](../../reference/cli.md), [shared LLM ABI](../common/llm-abi.md), and [RoPE conventions](../common/rope.md).
 
 ## License and Attribution

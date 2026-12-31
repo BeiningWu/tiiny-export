@@ -341,27 +341,25 @@ class Gemma4DecoderLayer(nn.Model):
             self.pre_feedforward_layernorm_2 = nn.RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
             self.post_feedforward_layernorm_1 = nn.RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
             self.post_feedforward_layernorm_2 = nn.RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
-            self.set_checkpoint_bindings(
-                {
-                    f"experts.{projection}.weight": CheckpointBinding(
-                        "experts.gate_up_proj",
-                        (
-                            TensorTransform(
-                                "reshape", (config.num_experts, 2, config.moe_intermediate_size, config.hidden_size)
-                            ),
-                            TensorTransform.take(axis=1, indices=(int(projection == "up"),)),
-                            TensorTransform(
-                                "reshape", (config.num_experts, config.moe_intermediate_size, config.hidden_size)
-                            ),
+            self.expert_bindings = {
+                f"experts.{projection}.weight": CheckpointBinding(
+                    "experts.gate_up_proj",
+                    (
+                        TensorTransform(
+                            "reshape", (config.num_experts, 2, config.moe_intermediate_size, config.hidden_size)
                         ),
-                    )
-                    for projection in ("gate", "up")
-                }
-                | {
-                    "experts.down.weight": CheckpointBinding("experts.down_proj"),
-                    "experts.scale": CheckpointBinding("router.per_expert_scale"),
-                }
-            )
+                        TensorTransform.take(axis=1, indices=(int(projection == "up"),)),
+                        TensorTransform(
+                            "reshape", (config.num_experts, config.moe_intermediate_size, config.hidden_size)
+                        ),
+                    ),
+                )
+                for projection in ("gate", "up")
+            } | {
+                "experts.down.weight": CheckpointBinding("experts.down_proj"),
+                "experts.scale": CheckpointBinding("router.per_expert_scale"),
+            }
+            self.set_checkpoint_bindings(self.expert_bindings)
 
     @component
     def forward(self, hidden: Tensor, ports: CachePorts[Tensor], shared: SharedPorts[Tensor]) -> Tensor:
@@ -395,9 +393,16 @@ class Gemma4Head(nn.Model):
 
 
 class Gemma4Model(nn.Module):
-    def __init__(self, config, *, sequence_length, context_length, precision):
+    def __init__(
+        self,
+        config,
+        *,
+        sequence_length,
+        context_length,
+        precision,
+    ):
         self.layers = nn.ModuleList(
-            (
+            tuple(
                 Gemma4DecoderLayer(
                     config, index, sequence_length=sequence_length, context_length=context_length, precision=precision
                 )

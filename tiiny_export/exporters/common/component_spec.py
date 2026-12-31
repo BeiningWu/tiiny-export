@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Literal
 
 
@@ -92,6 +93,9 @@ class CraftBuildGroup:
     export_fn: Callable[..., CraftBundle]
     params: dict[str, Any] = field(default_factory=dict)
     checkpoint_configs: tuple[str, ...] = ()
+    checkpoint_files: tuple[str, ...] = ()
+    # Extra source files or directories used by custom kernels outside the package and model.
+    kernel_dependencies: tuple[str | Path, ...] = ()
 
 
 @dataclass(frozen=True)

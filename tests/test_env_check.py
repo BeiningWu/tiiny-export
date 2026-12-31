@@ -28,7 +28,7 @@ def _make_fake_hmcc_opt(tmp_path: Path) -> Path:
     return hmcc_opt
 
 
-def _install_valid_stubs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, wheel_version: str | None = "0.2.0"):
+def _install_valid_stubs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, wheel_version: str | None = "0.3.0"):
     hmcc_opt = _make_fake_hmcc_opt(tmp_path)
     monkeypatch.delenv(SKIP_ENV_CHECK_VAR, raising=False)
     monkeypatch.delenv("TIINY_EXPORT_ENV_VERSION", raising=False)
@@ -50,7 +50,9 @@ def _install_valid_stubs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, whe
         __file__=str(tmp_path / "python" / "tiiny_ir" / "__init__.py"),
         BuildOptions=fake_build_options,
         ExternalStage=object,
+        ExternalStageV2=object,
         GraphBuilder=object,
+        LayerBinding=object,
         Stage=object,
     )
     fake_toolchain = SimpleNamespace(
@@ -76,24 +78,32 @@ def _install_valid_stubs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, whe
     return modules, versions
 
 
-def test_valid_020_wheel_environment_passes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    _install_valid_stubs(monkeypatch, tmp_path, wheel_version="0.2.0")
+def test_valid_030_wheel_environment_passes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _install_valid_stubs(monkeypatch, tmp_path, wheel_version="0.3.0")
     check_compiler_environment()
 
 
-def test_outdated_010_wheel_fails_with_upgrade_hint(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    _install_valid_stubs(monkeypatch, tmp_path, wheel_version="0.1.0")
+def test_outdated_020_wheel_fails_with_upgrade_hint(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _install_valid_stubs(monkeypatch, tmp_path, wheel_version="0.2.0")
     with pytest.raises(CompilerEnvironmentError) as exc_info:
         check_compiler_environment()
     msg = str(exc_info.value)
-    assert "tiiny-export-env version 0.1.0 is outdated" in msg
+    assert "tiiny-export-env version 0.2.0 is outdated" in msg
     assert f">= {REQUIRED_ENV_MIN_VERSION}" in msg
     assert "uv sync --extra cpu --extra env" in msg
 
 
+def test_pre_030_missing_external_stage_v2_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    modules, _ = _install_valid_stubs(monkeypatch, tmp_path, wheel_version=None)
+    delattr(modules["tiiny_ir"], "ExternalStageV2")
+    delattr(modules["tiiny_ir"], "LayerBinding")
+    with pytest.raises(CompilerEnvironmentError, match="missing ExternalStageV2, LayerBinding"):
+        check_compiler_environment()
+
+
 def test_mismatched_env_and_toolchain_wheel_versions_fail(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    _modules, versions = _install_valid_stubs(monkeypatch, tmp_path, wheel_version="0.2.0")
-    versions["tiiny-export-toolchain"] = "0.1.0"
+    _modules, versions = _install_valid_stubs(monkeypatch, tmp_path, wheel_version="0.3.0")
+    versions["tiiny-export-toolchain"] = "0.2.0"
     with pytest.raises(CompilerEnvironmentError, match="Version mismatch"):
         check_compiler_environment()
 
@@ -145,7 +155,7 @@ def test_missing_tiiny_ir_fails_cleanly(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
 
 def test_mlir_hmcc_abi_import_failure_fails_cleanly(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    _install_valid_stubs(monkeypatch, tmp_path, wheel_version="0.2.0")
+    _install_valid_stubs(monkeypatch, tmp_path, wheel_version="0.3.0")
     orig_import = env_check.importlib.import_module
 
     def broken_mlir_import(name: str):
