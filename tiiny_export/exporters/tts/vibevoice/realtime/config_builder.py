@@ -8,7 +8,7 @@ from tiiny_export.exporters.tts.vibevoice.config_builder import _package_path
 from .specs import CACHE_CAPACITY, DIFFUSION_STEPS, MODEL_TYPE, REPLAY_WINDOW, SPEECH_WINDOW, TEXT_WINDOW
 
 
-def build_config(registry, output_dir):
+def build_config(registry, output_dir, *, model_dir=None):
     root = Path(output_dir).resolve()
     components = {}
     for name in ("text_model", "tts_model", "diffusion_sampler", "acoustic_connector", "acoustic_decoder"):
@@ -42,7 +42,8 @@ def build_config(registry, output_dir):
     )
     for path in (assets["embeddings"], assets["latent_normalization"], "tokenizer/tokenizer.json"):
         _package_path(path, root)
-    voices = {path.stem: path.relative_to(root).as_posix() for path in sorted((root / "voices").glob("*.safetensors"))}
+    prompts = (Path(model_dir) / "voices").glob("*.pt") if model_dir else (root / "voices").glob("*.safetensors")
+    voices = {p.stem: _package_path(Path("voices") / p.with_suffix(".safetensors").name, root) for p in sorted(prompts)}
     if not voices:
         raise ValueError("Missing converted official voice prompts")
     result = dict(

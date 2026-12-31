@@ -5,14 +5,18 @@ import json
 import shutil
 from collections import OrderedDict
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import torch
-from safetensors import safe_open
+from safetensors import SafetensorError, safe_open
 from safetensors.torch import save_file
 from transformers import AutoTokenizer
 from transformers.cache_utils import DynamicCache
 
+from tiiny_export.core.publication import publish_files
+
+from ..assets import save_tokenizer
 from .specs import CACHE_CAPACITY, HIDDEN_SIZE, LANGUAGE_LAYERS, TEXT_KEY_TARGET
 
 
@@ -25,14 +29,25 @@ def _voice_model_output(last_hidden_state, past_key_values, hidden_states=None, 
     return OrderedDict(last_hidden_state=last_hidden_state, past_key_values=past_key_values)
 
 
-def _voice_metadata(scales):
-    if scales is None:
-        return VOICE_CACHE_METADATA
-    digest = hashlib.sha256(scales.numpy().tobytes()).hexdigest()
-    return {**VOICE_CACHE_METADATA, "text_key_scale_sha256": digest}
+def _voice_metadata(source, scales):
+    # A converted prompt is reusable only for the same source prompt and key scaling.
+    with source.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    metadata = {**VOICE_CACHE_METADATA, "source_sha256": digest}
+    if scales is not None:
+        metadata["text_key_scale_sha256"] = hashlib.sha256(scales.numpy().tobytes()).hexdigest()
+    return metadata
 
 
-def export_voice(source, target, *, text_key_scales=None):
+def _cached_metadata(path):
+    try:
+        with safe_open(path, framework="pt") as prompt:
+            return prompt.metadata() or {}
+    except (FileNotFoundError, SafetensorError):
+        return {}
+
+
+def export_voice(source, target, *, text_key_scales=None, metadata=None):
     from tcim.test_utils.bfp import cast_fp_data_to_act_hmfp_data
 
     output = (_voice_model_output, "transformers.modeling_outputs.BaseModelOutputWithPast")
@@ -73,7 +88,7 @@ def export_voice(source, target, *, text_key_scales=None):
                 value = np.pad(value, ((0, 0), (0, 0), (0, (-value.shape[2]) % 64), (0, 0)))
             packed = cast_fp_data_to_act_hmfp_data(value, "g32e8", axis, out_dtype=np.int8)
             tensors[name] = torch.from_numpy(np.ascontiguousarray(packed))
-    save_file(tensors, target, metadata=_voice_metadata(text_key_scales))
+    save_file(tensors, target, metadata=metadata or _voice_metadata(Path(source), text_key_scales))
 
 
 def export_voices(model_dir, output_dir, *, text_key_target):
@@ -95,14 +110,23 @@ def export_voices(model_dir, output_dir, *, text_key_target):
                 ]
             )
     target.mkdir(parents=True, exist_ok=True)
-    metadata = _voice_metadata(scales)
-    for voice in voices:
-        path = target / f"{voice.stem}.safetensors"
-        if path.is_file() and path.stat().st_mtime_ns >= voice.stat().st_mtime_ns:
-            with safe_open(path, framework="pt") as prompt:
-                if prompt.metadata() == metadata:
+    active = {voice.with_suffix(".safetensors").name for voice in voices}
+    with TemporaryDirectory(dir=target) as temporary:
+        changed = {}
+        for voice in voices:
+            name = voice.with_suffix(".safetensors").name
+            metadata = _voice_metadata(voice, scales)
+            if _cached_metadata(target / name) == metadata:
+                continue
+            changed[name] = Path(temporary) / name
+            export_voice(voice, changed[name], text_key_scales=scales, metadata=metadata)
+        # Leave the previous set intact until every new prompt has converted successfully.
+        with publish_files(target, changed):
+            for path in target.glob("*.safetensors"):
+                if path.name in active or path.is_symlink() or not path.is_file():
                     continue
-        export_voice(voice, path, text_key_scales=scales)
+                if VOICE_CACHE_METADATA.items() <= _cached_metadata(path).items():
+                    path.unlink()
 
 
 def export_runtime_assets(model_dir, output_dir, tokenizer_dir=None, *, text_key_target=TEXT_KEY_TARGET):
@@ -129,4 +153,5 @@ def export_runtime_assets(model_dir, output_dir, tokenizer_dir=None, *, text_key
         else (source if (source / "tokenizer.json").exists() else processor["language_model_pretrained_name"])
     )
     local_only = isinstance(tokenizer_source, Path) or Path(tokenizer_source).exists()
-    AutoTokenizer.from_pretrained(tokenizer_source, local_files_only=local_only).save_pretrained(target / "tokenizer")
+    tokenizer = AutoTokenizer.from_pretrained(tokenizer_source, local_files_only=local_only)
+    save_tokenizer(tokenizer, target / "tokenizer")

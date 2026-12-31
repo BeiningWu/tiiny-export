@@ -4,10 +4,13 @@ import json
 import math
 import shutil
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from safetensors import safe_open
 from safetensors.torch import save_file
 from transformers import AutoTokenizer
+
+from tiiny_export.core.publication import publish_files
 
 from .specs import DIFFUSION_STEPS
 
@@ -27,6 +30,27 @@ def diffusion_scheduler_config(config):
         steps_offset=0,
         num_inference_steps=head["ddpm_num_inference_steps"],
     )
+
+
+def save_tokenizer(tokenizer, target: Path) -> None:
+    """Refresh optional tokenizer files that save_pretrained can omit on a later export."""
+    with TemporaryDirectory(dir=target.parent) as temporary:
+        staging = Path(temporary)
+        tokenizer.save_pretrained(staging)
+        files = {p.relative_to(staging).as_posix(): p for p in staging.rglob("*") if p.is_file()}
+        if "tokenizer.json" not in files:
+            raise FileNotFoundError("VibeVoice requires tokenizer.json")
+        with publish_files(target, files):
+            for name in (
+                "tokenizer_config.json",
+                "chat_template.jinja",
+                "added_tokens.json",
+                "special_tokens_map.json",
+                "merges.txt",
+                "vocab.json",
+            ):
+                if name not in files:
+                    (target / name).unlink(missing_ok=True)
 
 
 def export_runtime_assets(model_dir: str, output_dir: str) -> None:
@@ -65,7 +89,7 @@ def export_runtime_assets(model_dir: str, output_dir: str) -> None:
     ids["eos_id"] = tokenizer.convert_tokens_to_ids("<|endoftext|>")
     if any(value is None or value < 0 or value >= config["decoder_config"]["vocab_size"] for value in ids.values()):
         raise ValueError("Tokenizer special IDs do not fit the checkpoint embedding")
-    tokenizer.save_pretrained(target / "tokenizer")
+    save_tokenizer(tokenizer, target / "tokenizer")
     (metadata / "special_tokens.json").write_text(json.dumps(ids, indent=2) + "\n")
 
     scheduler = diffusion_scheduler_config(config)

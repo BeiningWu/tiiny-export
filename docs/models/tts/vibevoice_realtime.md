@@ -32,4 +32,5 @@ tiiny-export --model-type vibevoice_realtime_0.5b \
 
 - **Quantization defaults**: all Craft components default to W8A16 (`HMFP8` KV caches for `text_model`, `tts_model`, and exported `voices/*.safetensors` prompt caches).
 - **Pre-baked voices**: voice cloning uses pre-computed speaker prompt cache `.pt` files from the checkpoint (`voices/`), converted at export time into safe `.safetensors` assets with zero `torch.load` at runtime.
+- Repackaging reuses a converted voice only when the prompt contents and text key scales match. The package lists voices from the current checkpoint and defaults to `en-Carter_man` when available, otherwise to the first name in sorted order.
 - **On-device demo**: `python -m tiiny_example.tts.vibevoice_realtime.demo --model-dir <package> --text "..." --output out.wav`.
