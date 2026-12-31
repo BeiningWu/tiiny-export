@@ -21,7 +21,12 @@ def build_component_specs(cfg: Qwen3MoeConfig) -> list[ComponentSpec]:
 
 
 def build_groups(
-    cfg: Qwen3MoeConfig, *, export_fn: Callable, int8: bool = False, quant_groups: dict | None = None
+    cfg: Qwen3MoeConfig,
+    *,
+    export_fn: Callable,
+    int8: bool = False,
+    quant_groups: dict | None = None,
+    use_tiiny_kernels: bool = False,
 ) -> list[CraftBuildGroup]:
     return [
         CraftBuildGroup(
@@ -35,6 +40,7 @@ def build_groups(
                 expected_num_layers=cfg.llm_layers,
                 int8=int8,
                 quant_groups=quant_groups,
+                use_tiiny_kernels=use_tiiny_kernels,
             ),
             checkpoint_configs=("config.json",),
         )

@@ -41,18 +41,22 @@ _EXPORTER_SPECS: dict[str, ExporterSpec] = {
     "qwen3_0.6b": ExporterSpec(
         "tiiny_export.exporters.llm.qwen3.exporter",
         transformers_require_min="4.57.6",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "qwen3_4b": ExporterSpec(
         "tiiny_export.exporters.llm.qwen3.exporter",
         transformers_require_min="4.57.6",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "qwen3_8b": ExporterSpec(
         "tiiny_export.exporters.llm.qwen3.exporter",
         transformers_require_min="4.57.6",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "qwen3_30b_a3b": ExporterSpec(
         "tiiny_export.exporters.llm.qwen3_moe.exporter",
         transformers_require_min="5.0.0",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "qwen3_5_0.8b": ExporterSpec(
         "tiiny_export.exporters.llm.qwen3_5.exporter",
@@ -82,6 +86,16 @@ _EXPORTER_SPECS: dict[str, ExporterSpec] = {
         "tiiny_export.exporters.llm.qwen3_5_moe.exporter",
         transformers_require_min="5.0.0",
     ),
+    "qwen4_35b_a3b": ExporterSpec(
+        "tiiny_export.exporters.llm.qwen4_moe.exporter",
+        transformers_require_min="5.0.0",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
+    ),
+    "qwen4_35b_a3b_256k": ExporterSpec(
+        "tiiny_export.exporters.llm.qwen4_moe.exporter",
+        transformers_require_min="5.0.0",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
+    ),
     "qwen3_6_35b_a3b": ExporterSpec(
         "tiiny_export.exporters.llm.qwen3_5_moe.exporter",
         transformers_require_min="5.0.0",
@@ -110,14 +124,17 @@ _EXPORTER_SPECS: dict[str, ExporterSpec] = {
     "gemma4_26b_a4b": ExporterSpec(
         "tiiny_export.exporters.llm.gemma4.exporter",
         transformers_require_min="5.16.1",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "gemma4_31b": ExporterSpec(
         "tiiny_export.exporters.llm.gemma4.exporter",
         transformers_require_min="5.16.1",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "gemma4_12b": ExporterSpec(
         "tiiny_export.exporters.llm.gemma4.exporter",
         transformers_require_min="5.16.1",
+        exporter_kwargs=frozenset({"use_tiiny_kernels"}),
     ),
     "gemma4_e2b": ExporterSpec(
         "tiiny_export.exporters.llm.gemma4_e.exporter",
@@ -151,6 +168,46 @@ _EXPORTER_SPECS: dict[str, ExporterSpec] = {
     # ── JEV (vision + prefill scoring) ───────────────────────────
     "d3": ExporterSpec(
         "tiiny_export.exporters.jev.d3.exporter",
+        transformers_require_min="5.2.0",
+    ),
+    "knowline_0.8b_gen1": ExporterSpec(
+        "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
+        transformers_require_min="5.2.0",
+    ),
+    "knowline_2b_gen1": ExporterSpec(
+        "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
+        transformers_require_min="5.2.0",
+    ),
+    "knowline_4b_gen1": ExporterSpec(
+        "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
+        transformers_require_min="5.2.0",
+    ),
+    "knowline_4b_gen2": ExporterSpec(
+        "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
+        transformers_require_min="5.2.0",
+    ),
+    "knowline_4b_gen3": ExporterSpec(
+        "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
+        transformers_require_min="5.2.0",
+    ),
+    "knowline_4b_gen4": ExporterSpec(
+        "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
+        transformers_require_min="5.2.0",
+    ),
+    "knowline_4b_gen5": ExporterSpec(
+        "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
+        transformers_require_min="5.2.0",
+    ),
+    "knowline_4b_gen5_5": ExporterSpec(
+        "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
+        transformers_require_min="5.2.0",
+    ),
+    "knowline_9b_gen1": ExporterSpec(
+        "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
+        transformers_require_min="5.2.0",
+    ),
+    "knowline_9b_gen2": ExporterSpec(
+        "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
         transformers_require_min="5.2.0",
     ),
     # ── OCR (vision + image_llm) ──────────────────────────────────
@@ -394,6 +451,8 @@ def create_exporter(
     for key in ("context_length", "dflash2"):
         if (exporter_kwargs or {}).get(key) is not None and key not in spec.exporter_kwargs:
             raise ValueError(f"{model_type} does not support --{key.replace('_', '-')}")
+    if (exporter_kwargs or {}).get("use_tiiny_kernels") and "use_tiiny_kernels" not in spec.exporter_kwargs:
+        raise ValueError(f"{model_type} does not support use_tiiny_kernels")
 
     spec.check_transformers_version()
 

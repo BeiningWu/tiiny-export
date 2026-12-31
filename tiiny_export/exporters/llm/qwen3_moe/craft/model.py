@@ -249,6 +249,7 @@ class Qwen3MoeAttention(nn.Module):
 
 class Qwen3MoeMLP(nn.Module):
     def __init__(self, config: Qwen3MoeCraftConfig, *, bits: int) -> None:
+        self.num_experts = config.num_experts
         self.gate = nn.Linear(config.hidden_size, config.num_experts, bits=bits, bias=False)
         self.experts = nn.MoE(
             config.hidden_size,
@@ -357,7 +358,7 @@ class Qwen3MoeModel(nn.Module):
         attention_qkvp_bits: int,
     ) -> None:
         self.layers = nn.ModuleList(
-            (
+            tuple(
                 Qwen3MoeDecoderLayer(
                     config,
                     sequence_length=sequence_length,

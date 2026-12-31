@@ -67,6 +67,7 @@ tokenizer/processor assets. Follow the linked README for each demo.
 | `minicpmv4_5` | [ocr/minicpmv4_5](tiiny_example/ocr/minicpmv4_5/README.md) |
 | `minicpmv4_6` | [llm/minicpmv4_6](tiiny_example/llm/minicpmv4_6/README.md) |
 | `d3` | [jev/d3](tiiny_example/jev/d3/README.md) |
+| `knowline_0.8b_gen1`, `knowline_2b_gen1`, `knowline_4b_gen1`, `knowline_4b_gen2`, `knowline_4b_gen3`, `knowline_4b_gen4`, `knowline_4b_gen5`, `knowline_4b_gen5_5`, `knowline_9b_gen1`, `knowline_9b_gen2` | [jev/knowline_qwen3_5](tiiny_example/jev/knowline_qwen3_5/README.md) |
 | `minicpm_ocr` | [ocr/minicpm_ocr](tiiny_example/ocr/minicpm_ocr/README.md) |
 | `firered_ocr` | [ocr/firered_ocr](tiiny_example/ocr/firered_ocr/README.md) |
 | `pp_ocrv6_medium_rec` | [ocr/pp_ocrv6](tiiny_example/ocr/pp_ocrv6/README.md) |

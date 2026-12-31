@@ -32,6 +32,7 @@ def build_groups(
     vision_export_fn: Callable | None = None,
     int8: bool = False,
     quant_groups: dict | None = None,
+    use_tiiny_kernels: bool = False,
 ) -> list[CraftBuildGroup]:
     groups = []
     if vision_export_fn is not None:
@@ -57,6 +58,7 @@ def build_groups(
                 "expected_num_layers": cfg.llm_layers,
                 "int8": int8,
                 "quant_groups": quant_groups,
+                "use_tiiny_kernels": use_tiiny_kernels,
             },
             checkpoint_configs=("config.json",),
         )

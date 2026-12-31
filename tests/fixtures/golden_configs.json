@@ -1695,6 +1695,49 @@
       "vision": "vision/weights.bin.json"
     }
   },
+  "knowline_4b_gen3": {
+    "backend": "craft",
+    "context_length": 65536,
+    "dynamic_vision": {
+      "enabled": true,
+      "family": "qwen_vl",
+      "hmm_vision_path": "vision_encoder/vision_encoder_dynamic.hmm",
+      "max_image_tokens": 576,
+      "max_patch_tokens": 2304,
+      "patch_capacity": 2304,
+      "ports_path": "vision_encoder/vision_encoder_dynamic.ports.json",
+      "window": 768
+    },
+    "embedding_path": "token_embedding.safetensors",
+    "hf_model_path": "KnowLine-4B-Gen3",
+    "image_token_id": 248056,
+    "model_name": "KnowLine-4B-Gen3",
+    "models": [
+      {
+        "dynamic": true,
+        "family": "qwen_vl",
+        "hmm_vision_path": "vision_encoder/vision_encoder_dynamic.hmm",
+        "max_image_tokens": 576,
+        "max_patch_tokens": 2304,
+        "num_grid_per_side": 48,
+        "patch_capacity": 2304,
+        "ports_path": "vision_encoder/vision_encoder_dynamic.ports.json",
+        "window": 768
+      }
+    ],
+    "prefill_length": 256,
+    "prefill_path": "llm/llm_256.hmm",
+    "prefill_ports_path": "llm/llm_256.ports.json",
+    "spatial_merge_size": 2,
+    "tokenizer_dir": "KnowLine-4B-Gen3",
+    "vision_aligned_head_dim": 64,
+    "vision_head_dim": 64,
+    "vision_ports_path": "vision_encoder/vision_encoder_dynamic.ports.json",
+    "weight_manifests": {
+      "llm": "llm/weights.bin.json",
+      "vision_encoder": "vision_encoder/weights.bin.json"
+    }
+  },
   "krea2_turbo": {
     "constraints": {
       "max_height": 1536,

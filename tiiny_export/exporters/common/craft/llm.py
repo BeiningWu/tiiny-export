@@ -12,6 +12,8 @@ from tiiny_export.exporters.common.craft.artifacts import LookupAsset
 if TYPE_CHECKING:
     import tiiny_ir as tir
 
+    from tiiny_kernels.spec import KernelSpecV2
+
 
 T = TypeVar("T")
 
@@ -45,10 +47,12 @@ class QuantPrecision:
 
     def __post_init__(self) -> None:
         for name in ("attention_weights", "ffn_weights", "head_weights"):
-            if getattr(self, name) not in (4, 8):
-                raise ValueError(f"{name} must be 4 or 8")
-        if self.moe_weights is not None and self.moe_weights not in (4, 8):
-            raise ValueError("moe_weights must be 4, 8, or None")
+            if type(getattr(self, name)) is not int or getattr(self, name) not in (4, 5, 6, 7, 8):
+                raise ValueError(f"{name} must be an integer from 4 through 8")
+        if self.moe_weights is not None and (
+            type(self.moe_weights) is not int or self.moe_weights not in (4, 5, 6, 7, 8)
+        ):
+            raise ValueError("moe_weights must be an integer from 4 through 8, or None")
         if self.attention_qkvp not in (8, 16):
             raise ValueError("attention_qkvp must be 8 or 16")
         if type(self.cache_hmfp) is not bool:
@@ -97,6 +101,36 @@ def kv_cache_ports(
         )
     spec = tir.TensorSpec(shape, dtype)
     return CachePorts(spec, spec)
+
+
+def fused_attention_graph(
+    hidden: tir.TensorSpec,
+    length: tir.TensorSpec,
+    spec: KernelSpecV2,
+    num_layers: int,
+    *,
+    mask: tir.TensorSpec | None = None,
+) -> tuple[tir.GraphBuilder, tuple[tuple[tir.TensorHandle, ...], ...]]:
+    """Keep request inputs first and expose each layer's writable cache by name."""
+    import tiiny_ir as tir
+
+    cache = tuple(spec.inputs[i] for i in spec.writable_inputs)
+    roles = tuple(port.cache_role for port in cache)
+    if roles == ("k", "v", "v_tail"):
+        names = ("k_cache", "v_cache", "v_tail")
+    elif roles == (None, None) and all(port.dtype == "float16" for port in cache):
+        names = ("k_cache", "v_cache")
+    else:
+        raise ValueError(f"Unexpected fused attention cache roles {roles}")
+    inputs = {"hidden": hidden, "valid": length, "current": length}
+    if mask is not None:
+        inputs["attention_mask"] = mask
+    for layer in range(num_layers):
+        for name, port in zip(names, cache, strict=True):
+            inputs[f"{name}_{layer}"] = port.spec()
+    builder = tir.GraphBuilder(inputs)
+    layers = tuple(tuple(builder.input(f"{name}_{layer}") for name in names) for layer in range(num_layers))
+    return builder, layers
 
 
 def shared_length_ports(*, dtype: str = "int32") -> SharedPorts[Any]:

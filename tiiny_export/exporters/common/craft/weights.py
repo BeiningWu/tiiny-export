@@ -30,6 +30,8 @@ from tiiny_craft.weights.registry import (
     Weight,
 )
 
+from .packed import PackedWeight
+
 
 class CraftCompileSamples:
     """Persistent representative snapshots; cache hits need no sample generation.
@@ -56,7 +58,18 @@ class CraftCompileSamples:
 
     def _path(self, key: str) -> Path:
         resolver = self.resolver
-        if key in resolver.constants:
+        if key in resolver.packed:
+            from tiiny_kernels.xh2.weights import packer_version
+
+            declaration = resolver.packed[key]
+            descriptor = (
+                "packed",
+                declaration.layout.fingerprint,
+                resolver._sample_role(declaration.group.source),
+                declaration.group.source.dtype,
+                packer_version(),
+            )
+        elif key in resolver.constants:
             value = resolver.constants[key].build()
             descriptor = (key, value.shape, value.dtype.str, hashlib.sha256(value.tobytes()).hexdigest())
         elif key in resolver.weights:
@@ -202,6 +215,7 @@ class CraftWeightResolver:
         self.quantized: dict[str, tuple[QuantizationWeight, str]] = {}
         self.sefp: dict[str, tuple[SEFPWeight, str]] = {}
         self.constants: dict[str, DerivedConstant] = {}
+        self.packed: dict[str, PackedWeight] = {}
         for entry in registry.catalog():
             if isinstance(entry, Weight):
                 self.weights[entry.logical or entry.name] = entry
@@ -245,6 +259,53 @@ class CraftWeightResolver:
         self._fingerprint_batch_depth = 0
         self._pending_fingerprints: dict[str, str] = {}
         self.reads: Counter[str] = Counter()
+
+    def export_qbin(self, key: str, path: str | Path) -> None:
+        """Export both logical SSFP planes of a registered mantissa or scale operand."""
+        if key not in self.quantized:
+            raise ValueError(f"{key}: expected a registered SSFP operand")
+        group, _ = self.quantized[key]
+        _write_qbin(Path(path), *self._payload(group))
+
+    def register_packed(self, declaration: PackedWeight) -> None:
+        """Check both SSFP operands and their checkpoint plan without reading any tensor."""
+        if not isinstance(declaration, PackedWeight):
+            raise TypeError("expected a PackedWeight declaration")
+        key = declaration.key
+        if key in self.constants or key in self.weights or key in self.quantized or key in self.sefp:
+            raise ValueError(f"{key}: packed key conflicts with an existing binding")
+        for operand, field in zip(declaration.operands, ("mantissa", "scale"), strict=True):
+            if self.quantized.get(operand) != (declaration.group, field):
+                raise ValueError(f"{operand}: packed source differs from the registered SSFP group")
+        if self.packed.setdefault(key, declaration) != declaration:
+            raise ValueError(f"{key}: conflicting packed declarations")
+
+    def _packed_weight(self, declaration: PackedWeight) -> np.ndarray:
+        from tiiny_kernels.xh2.weights import pack_weights, packer_version
+
+        group, layout = declaration.group, declaration.layout
+        if self.cache_dir is None or group.source.checkpoint_binding is None:
+            return pack_weights(layout, *self._payload(group))
+        # The qbin identity includes checkpoint contents, transforms and the quantizer version.
+        identity = (declaration.key, self._weight_cache_path(group).stem, packer_version())
+        path = self.cache_dir / (hashlib.sha256(json.dumps(identity).encode()).hexdigest() + ".packed.npy")
+        with path.with_suffix(".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not path.is_file():
+                with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+                    temporary = Path(stream.name)
+                try:
+                    target = np.lib.format.open_memmap(temporary, mode="w+", dtype=np.int8, shape=layout.port.shape)
+                    pack_weights(layout, *self._payload(group), out=target)
+                    target.flush()
+                    del target
+                    os.replace(temporary, path)
+                finally:
+                    temporary.unlink(missing_ok=True)
+        value = np.load(path, mmap_mode="r", allow_pickle=False)
+        if value.shape != layout.port.shape or value.dtype != np.int8 or not value.flags.c_contiguous:
+            raise ValueError(f"{path}: invalid packed weight cache")
+        return value
 
     def _group_lock(self, key: tuple) -> threading.Lock:
         with self._lock:
@@ -408,6 +469,8 @@ class CraftWeightResolver:
 
     def describe(self, key: str) -> dict:
         """Expose parameter provenance to the package writer without payload reads."""
+        if key in self.packed:
+            return {"packed_weight": self.packed[key].to_dict()}
         operand = self.operand_bindings.get(key)
         if operand is not None:
             return operand.to_manifest()
@@ -671,6 +734,8 @@ class CraftWeightResolver:
             return payload
 
     def __call__(self, key: str) -> np.ndarray:
+        if key in self.packed:
+            return self._packed_weight(self.packed[key])
         weight = self.weights.get(key)
         if weight is not None:
             direct = self._direct_source_name(weight.name)
@@ -759,6 +824,12 @@ class CraftWeightResolver:
 
     def sample(self, key: str) -> np.ndarray:
         """Return deterministic representative parameters, but preserve mathematical constants verbatim."""
+        if key in self.packed:
+            from tiiny_kernels.xh2.weights import pack_weights
+
+            declaration = self.packed[key]
+            mantissa, scale = declaration.operands
+            return pack_weights(declaration.layout, self.sample(mantissa), self.sample(scale))
         if key in self.constants:
             return np.ascontiguousarray(self.constants[key].build())
         if key in self.weights:
@@ -801,6 +872,8 @@ class CraftWeightResolver:
         compiled,
         *,
         registry: BindingRegistry | None = None,
+        readonly: tuple | None = None,
+        packed_weights: tuple[PackedWeight, ...] | None = None,
     ) -> dict[str, int]:
         """Reject lost or specialized parameter bindings before reading deployment weights."""
         if registry is None:
@@ -826,32 +899,63 @@ class CraftWeightResolver:
                 elif isinstance(entry, SEFPWeight):
                     expected[entry.mantissa.logical or entry.mantissa.name] = entry.mantissa
                     expected[entry.exponent.logical or entry.exponent.name] = entry.exponent
+        # A group may materialize a native graph and a packed graph from the same SSFP planes.
+        # Only a resolver-wide audit requires every registered declaration.
+        if packed_weights is None:
+            packed = self.packed if registry is None else {}
+        else:
+            packed = {item.key: item for item in packed_weights}
+        for key, declaration in packed.items():
+            if self.packed.get(key) != declaration or not set(declaration.operands).issubset(expected):
+                raise ValueError(f"{key}: packed weight is not registered for this graph")
+        requirements = compiled.weight_requirements
+        if readonly is not None:
+            _validate_readonly_table(requirements, readonly)
         retained = set()
+        used_packed = set()
         recipes = set()
-        for requirement in compiled.weight_requirements:
+        for requirement in requirements:
             if requirement.sources:
                 if requirement.transform_id is None:
                     raise ValueError("compiled weight source has no replaceable transform recipe")
                 if requirement.program_id is None:
                     # SDK readonly buffers retain their source but need no compiler transform.
                     source = requirement.sources[0]
+                    item_size = {"float16": 2, "int8": 1}.get(source.dtype)
+                    declaration = packed.get(source.checkpoint_key)
                     if (
                         len(requirement.sources) != 1
-                        or source.checkpoint_key not in self.constants
-                        or source.checkpoint_key in expected
-                        or source.slot is not None
-                        or requirement.layer is not None
+                        or not (
+                            source.checkpoint_key in self.constants
+                            and source.checkpoint_key not in expected
+                            or source.checkpoint_key in self.weights
+                            and source.checkpoint_key in expected
+                            or declaration is not None
+                        )
+                        or (readonly is None and (source.slot is not None or requirement.layer is not None))
                         or requirement.physical_layout is not None
-                        or source.dtype != "float16"
+                        or item_size is None
                         or not source.shape
                         or any(dim <= 0 for dim in source.shape)
-                        or source.shape[-1] % 128
-                        or requirement.byte_size != prod(source.shape) * 2
+                        or source.shape[-1] * item_size % 256
+                        or requirement.byte_size != prod(source.shape) * item_size
                     ):
                         raise ValueError(
                             f"invalid raw read-only constant storage for {source.checkpoint_key}; "
-                            "expected one registered dense FP16 constant with a 128-aligned final dimension"
+                            "expected one registered dense FP16/128C or int8/256C weight or constant"
                         )
+                    if declaration is not None:
+                        layout = declaration.layout
+                        if (source.shape, source.dtype, requirement.byte_size) != (
+                            layout.port.shape,
+                            layout.port.dtype,
+                            layout.nbytes,
+                        ):
+                            raise ValueError(f"{source.checkpoint_key}: invalid packed storage")
+                        used_packed.add(source.checkpoint_key)
+                        retained.update(declaration.operands)
+                        recipes.add(requirement.transform_id)
+                        continue
                 recipes.add(requirement.transform_id)
             for source in requirement.sources:
                 key = source.checkpoint_key
@@ -859,10 +963,38 @@ class CraftWeightResolver:
                 if specification is None or (source.shape, source.dtype) != (specification.shape, specification.dtype):
                     raise ValueError(f"{key}: compiled source differs from the registered weight/constant")
                 retained.add(key)
-        missing = set(expected) - retained
+        missing = (set(expected) - retained) | (set(packed) - used_packed)
         if missing:
             raise ValueError(f"compiled graph lost replaceable parameter slots: {sorted(missing)}")
         return {"parameter_sources": len(expected), "transform_recipes": len(recipes)}
+
+
+def _validate_readonly_table(requirements, readonly: tuple) -> None:
+    """Compare the flattened SDK table to the original graph, retaining repeated keys."""
+    import tiiny_ir as tir
+
+    entries = []
+    for port, binding in readonly:
+        binding.validate_readonly()
+        if isinstance(binding, getattr(tir, "LayerBinding", ())):
+            entries.extend((port.name, layer, row) for layer, row in enumerate(binding.rows))
+        else:
+            entries.append((None, None, binding))
+    raw = [req for req in requirements if req.program_id is None and req.sources]
+    if len(raw) != len(entries):
+        raise ValueError("compiled read-only table differs in length from graph declarations")
+    if not raw:
+        return
+    base = raw[0].table_slot if len(raw) < len(requirements) else 0
+    for index, (req, (slot, layer, row)) in enumerate(zip(raw, entries, strict=True)):
+        src = req.sources[0]
+        if (
+            req.table_slot != base + index
+            or src.slot != slot
+            or req.layer != layer
+            or (src.checkpoint_key, src.shape, src.dtype) != (row.key, row.spec.shape, row.spec.dtype)
+        ):
+            raise ValueError(f"read-only table slot {base + index} disagrees with {slot=} {layer=} {row.key}")
 
 
 def index_safetensors_dir(root: Path, subfolder: str, default_file: str) -> dict[str, str]:

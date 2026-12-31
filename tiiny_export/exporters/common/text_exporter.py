@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from typing import Callable
@@ -98,11 +99,21 @@ class BaseTextLLMExporter(BaseComponentPipelineExporter):
             raise RuntimeError(f"Missing compiled Craft component: {self.stage_name}")
         config["weight_manifests"] = weight_manifests
         config["backend"] = "craft"
+        tail_ports = []
         for mode, length in (("prefill", prefill_seq_len), ("decode", decode_seq_len)):
             port_path = registry.get_craft_port(self.stage_name, length)
             if port_path is None:
                 raise RuntimeError(f"Missing Craft {mode} port metadata for {self.stage_name}[{length}]")
             config[f"{mode}_ports_path"] = self._relative_path(port_path)
+            path = os.path.join(self.hmm_target_dir, port_path)
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as stream:
+                    inputs = json.load(stream).get("graph_inputs", ())
+                tail_ports.append(tuple((name, spec) for name, spec in inputs if name.startswith("v_tail_")))
+        if any(tail_ports):
+            if len(tail_ports) != 2 or tail_ports[0] != tail_ports[1]:
+                raise ValueError("Craft prefill and decode must share the same FP16 value tails")
+            config["kv_cache_rollback_alignment"] = 64
         return config
 
     def _pipeline_title(self) -> str:

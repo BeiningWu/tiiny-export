@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib
 from pathlib import Path
 
+import pytest
+
 from tiiny_export.exporters import registry
 from tiiny_export.exporters.common.craft.build import craft_build_groups
 
@@ -195,8 +197,9 @@ BASELINE_IMAGE_GEN_QUANT = {
 def test_all_model_types_specs_and_groups(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(registry, "check_transformers_lib_version", lambda **kw: True)
     model_types = registry.list_model_types()
-    assert len(model_types) == 85
+    assert len(model_types) == 95
     assert "muse_glimmer_1_5_30b" in model_types
+    (tmp_path / "config.json").write_text("{}")
 
     for model_type in model_types:
         if model_type in KNOWN_SDK_INIT_BLOCKED:
@@ -232,6 +235,34 @@ def test_d3_vision_and_prefill_stages(monkeypatch, tmp_path: Path) -> None:
     assert llm["expected_num_layers"] == 64
     assert llm["prefill_window"] == 256
     assert llm["cache_hmfp"] is True
+    
+def test_knowline_processor_assets(tmp_path: Path) -> None:
+    import pytest
+
+    from tiiny_export.exporters.jev.knowline_qwen3_5.assets import validate_tokenizer_files
+
+    (tmp_path / "tokenizer.json").touch()
+    (tmp_path / "tokenizer_config.json").touch()
+    with pytest.raises(FileNotFoundError, match="preprocessor_config.json"):
+        validate_tokenizer_files(str(tmp_path))
+    (tmp_path / "preprocessor_config.json").touch()
+    validate_tokenizer_files(str(tmp_path))
+
+
+def test_knowline_vision_and_prefill_stages(monkeypatch, tmp_path: Path) -> None:
+    from tiiny_export.exporters.jev.knowline_qwen3_5.specs import MODELS
+
+    monkeypatch.setattr(registry, "check_transformers_lib_version", lambda **kw: True)
+    for model_type, cfg in MODELS.items():
+        assert registry._EXPORTER_SPECS[model_type].transformers_require_min == "5.2.0"
+        exporter = registry.create_exporter(model_type, project_root=str(tmp_path), work_dir="work", output_dir="out")
+        assert [stage.name for stage in exporter._build_stages()] == ["vision_encoder", "llm"]
+        specs = exporter._build_component_specs()
+        assert {s.name: [b.key for b in s.buckets] for s in specs} == {"vision_encoder": ["dynamic"], "llm": [256]}
+        llm = craft_build_groups(exporter)["llm"].params
+        assert llm["expected_num_layers"] == cfg.llm_layers
+        assert llm["input_sequence_lengths"] == (256,)
+        assert llm["cache_hmfp"] is True
 
 
 def test_image_gen_default_quantization_locked() -> None:
@@ -429,3 +460,40 @@ def test_asr_quantization_overrides_and_cli(monkeypatch, tmp_path: Path) -> None
         "head_bits": 8,
         "moe_bits": 8,
     }
+
+
+def test_registry_use_tiiny_kernels_forwarding_and_rejection(monkeypatch, tmp_path: Path) -> None:
+    import json
+
+    monkeypatch.setattr(registry, "check_transformers_lib_version", lambda **kw: True)
+    supported = [name for name, spec in registry._EXPORTER_SPECS.items() if "use_tiiny_kernels" in spec.exporter_kwargs]
+    assert supported, "expected at least one exporter declaring use_tiiny_kernels"
+
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    (model_dir / "config.json").write_text(json.dumps({"language_model_only": True}), encoding="utf-8")
+
+    for model_type in supported:
+        exporter = registry.create_exporter(
+            model_type,
+            project_root=str(tmp_path),
+            work_dir=str(tmp_path / "work"),
+            output_dir=str(tmp_path / "out"),
+            model_dir=str(model_dir),
+            exporter_kwargs={"use_tiiny_kernels": True},
+        )
+        assert exporter.use_tiiny_kernels is True
+        groups = exporter._build_craft_groups()
+        assert any(g.params.get("use_tiiny_kernels") is True for g in groups), model_type
+
+    unsupported = next(
+        name for name, spec in registry._EXPORTER_SPECS.items() if "use_tiiny_kernels" not in spec.exporter_kwargs
+    )
+    with pytest.raises(ValueError, match="does not support use_tiiny_kernels"):
+        registry.create_exporter(
+            unsupported,
+            project_root=str(tmp_path),
+            work_dir=str(tmp_path / "work"),
+            output_dir=str(tmp_path / "out"),
+            exporter_kwargs={"use_tiiny_kernels": True},
+        )

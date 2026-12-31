@@ -4,15 +4,19 @@ Model export, offline quantization, and native NPU compilation toolkit for **Tii
 
 ## Change Log
 
-- [2026/12/21] Compilers update to 0.2.0, please update your compiler & whl package to the latest.
+- [2026/12/30] Compilers update to 0.3.0 for `tiiny-kernel` component; please update your Docker image & whl packages to the latest.
+- [2026/12/21] Compilers update to 0.2.0.
 - [2026/12/06] Tiiny-export project init.
 
 ## Key Features
 
-- **Multi-Modal Exporters**: 80+ built-in exporters across LLM, VLM, embedding/reranker, OCR, image generation, TTS, and ASR ([Supported Models](docs/models/README.md)).
+- **Multi-Modal Exporters**: 90+ model types across LLM, VLM, JEV decision models, embedding/reranker, OCR, image generation, TTS, and ASR ([Supported Models](docs/models/README.md)).
 - **Custom Model Graphs**: Define your own static NPU graphs and weight bindings in Python with [`tiiny_craft`](tiiny_export/vendor/tiiny_craft/README.md) ([Craft Guide](docs/exporter/craft.md)).
+- **Optional Custom NPU Kernels (Beta)**: Write fused XH2 vector/tensor/DMA kernels via [`tiiny-kernels`](tiiny-kernels/README.md) and enable optimized kernel paths with `CompilePolicy` (`use_tiiny_kernels=True`).
 - **Offline Quantization**: 4–8 bit weights (`--weight-bits` / `--int8`), 8/16-bit activations (`--act-bits`), and per-group (`--quant-groups`) quantization; BF16 checkpoints are recommended for conversion.
 - **Cross-Platform Export & On-Device Demos**: Offline compilation on Linux (`x86_64` / `aarch64`) and macOS (`arm64`), with Tiiny Pocket runtime demos in [`tiiny_example`](tiiny_export/vendor/tiiny_example/README.md).
+
+> **Note (`tiiny-kernels` Beta Status):** `tiiny-kernels` is currently in **beta**. Its Python/C++ APIs, operator contracts, weight layouts, and internal architecture are actively evolving and may undergo breaking changes in future releases. Exercise caution before introducing large-scale downstream code dependencies on `tiiny-kernels`; default native Craft export (`use_tiiny_kernels=False`) remains the stable baseline path.
 
 ## Contents
 
@@ -109,7 +113,7 @@ Choose **one** of the two setup paths below (`Option 1: Docker Container` or `Op
 
 For full documentation navigation, see [docs/README.md](docs/README.md), which covers architecture, basic usage, FAQs, the model family page, and the development guide.
 
-`tiiny-export` uses the native **Craft** backend across all supported model families (LLM, VLM, embedding/reranker, OCR, image generation, TTS, and ASR — see [docs/models/README.md](docs/models/README.md) for per-model coverage), publishing native Craft bundles with unified `<component>/{weights.bin,weights.bin.json}` weight manifests.
+`tiiny-export` uses the native **Craft** backend across all supported model families (LLM, VLM, JEV decision models, embedding/reranker, OCR, image generation, TTS, and ASR — see [docs/models/README.md](docs/models/README.md) for per-model coverage), publishing native Craft bundles with unified `<component>/{weights.bin,weights.bin.json}` weight manifests.
 
 **Example: Export Qwen3-0.6B**
 
@@ -140,7 +144,7 @@ These directories are preserved after export for incremental reuse.
 
 ## Run Exported Packages on Tiiny Pocket (`tiiny_example`)
 
-Reference terminal demos for running exported packages on **Tiiny Pocket** are bundled under [tiiny_export/vendor/tiiny_example](tiiny_export/vendor/tiiny_example/README.md) (covering LLM, VLM, OCR, embedding/reranker, image generation, TTS, and ASR families).
+Reference terminal demos for running exported packages on **Tiiny Pocket** are bundled under [tiiny_export/vendor/tiiny_example](tiiny_export/vendor/tiiny_example/README.md) (covering LLM, VLM, JEV decision models, OCR, embedding/reranker, image generation, TTS, and ASR families).
 
 > **Prerequisites**: Tiiny Pocket (`Linux aarch64` with NPU kernel driver) and **Python 3.12–3.14** (a C++20 compiler is only needed when building [`tiiny-runtime-base`](tiiny_export/vendor/tiiny_runtime/README.md) from source instead of installing a prebuilt wheel).
 
@@ -188,7 +192,7 @@ See [tiiny_export/vendor/tiiny_example/README.md](tiiny_export/vendor/tiiny_exam
 ## Documentation
 
 - [Documentation Index](docs/README.md) — architecture, getting started, CLI reference, troubleshooting, and development guide
-- [Supported Models](docs/models/README.md) — per-family export stages, buckets, and commands across LLM, VLM, OCR, embedding/reranker, image generation, TTS, and ASR
+- [Supported Models](docs/models/README.md) — per-family export stages, buckets, and commands across LLM, VLM, JEV decision models, OCR, embedding/reranker, image generation, TTS, and ASR
 - [Craft Graph API (`tiiny_craft`)](tiiny_export/vendor/tiiny_craft/README.md) — build custom static NPU graphs, weight bindings, and multi-bucket bundles
 - [Direct NPU Runtime (`tiiny_runtime`)](tiiny_export/vendor/tiiny_runtime/README.md) — standalone open-source C++20 + `pybind11` NPU runtime
 - [TiinyExample Runtime Demos](tiiny_export/vendor/tiiny_example/README.md) — pure-Python on-device inference demos and runtime conventions

@@ -1,0 +1,33 @@
+{
+  "state": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "image",
+          "image": "sample.jpg"
+        },
+        {
+          "type": "image",
+          "image": "cat.jpg"
+        },
+        {
+          "type": "text",
+          "text": "Inspect the two photographs in order."
+        }
+      ]
+    }
+  ],
+  "questions": {
+    "order": {
+      "type": "choice",
+      "instructions": "Which animals are shown in the first and second photographs, respectively?",
+      "criteria": {
+        "cat_dog": "A cat, then a dog",
+        "dog_cat": "A dog, then a cat",
+        "both_cats": "Two cats",
+        "both_dogs": "Two dogs"
+      }
+    }
+  }
+}

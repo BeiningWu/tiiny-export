@@ -6,6 +6,7 @@ from typing import Any
 
 import torch
 
+from .kv_cache import VALUE_GROUP, CachePosition
 from .ports import PortMap
 from .session import HmSession
 
@@ -13,11 +14,12 @@ from .session import HmSession
 class CraftSession(HmSession):
     """Named logical-port session backed by a Craft ``*.ports.json`` descriptor."""
 
-    def __init__(self, model: Any, port_map: PortMap):
+    def __init__(self, model: Any, port_map: PortMap, *, dummy_caches: bool = False):
         super().__init__(model)
         self.port_map = port_map
         self._pending_inputs: set[str] = set()
         self._bound_inputs: set[str] = set()
+        self._position: CachePosition | None = None
         if not set(port_map.physical_inputs).issubset(self.input_names):
             raise ValueError("Craft input metadata does not match the loaded HMM")
         if not set(port_map.physical_outputs).issubset(self.output_names):
@@ -43,6 +45,10 @@ class CraftSession(HmSession):
         self._host_outputs: tuple[str, ...] = host_outputs or self.port_map.logical_outputs
         for phys_name in self.port_map.scratch_ports:
             self.model.zero_input(phys_name)
+        if port_map.rollback_alignment == VALUE_GROUP:
+            self._position = CachePosition(int(port_map.cache_ports[0][2]["shape"][2]))
+            if not dummy_caches:
+                self.reset_caches()
 
     @property
     def logical_input_names(self) -> tuple[str, ...]:
@@ -128,6 +134,16 @@ class CraftSession(HmSession):
             ]
             if missing:
                 raise ValueError(f"Missing Craft inputs: {missing}")
+            if self._position is not None:
+                bucket = int(self.port_map.input_specs["hidden"]["shape"][1])
+                self._position.begin(inputs["valid"], inputs["current"], bucket)
+                ok = False
+                try:
+                    result = super().run_named(inputs, outputs=selected)
+                    ok = True
+                    return result
+                finally:
+                    self._position.finish(ok)
             return super().run_named(inputs, outputs=selected)
         finally:
             self._pending_inputs.clear()
@@ -152,11 +168,19 @@ class CraftSession(HmSession):
 
     def reset_caches(self) -> None:
         """Zero all layer and shared state buffers on-device for a clean request."""
+        if self._position is not None:
+            if self._position.pending is not None:
+                raise RuntimeError("Sync the outstanding KV cache write before reset")
+            self._position.length = None
         for _, phys_name, _ in self.port_map.cache_ports:
             self.model.zero_input(phys_name)
+        if self._position is not None:
+            self._position.length = 0
 
     def bind_shared_caches(self, other: "CraftSession") -> None:
         """Share KV caches and rotate in-place recurrent state outputs with ``other``."""
+        if any(pos is not None and pos.pending is not None for pos in (self._position, other._position)):
+            raise RuntimeError("Sync the outstanding KV cache write before binding")
         bindings = self.port_map.cache_bindings(other.port_map)
         for source, target in bindings:
             if self.input_shape(source) != other.input_shape(target) or self.input_dtype(source) != other.input_dtype(
@@ -164,6 +188,7 @@ class CraftSession(HmSession):
             ):
                 raise ValueError(f"Incompatible device cache buffers {source} and {target}")
         self.share_inputs(other, bindings)
+        other._position = self._position
 
 
 def load_session(
@@ -193,15 +218,18 @@ def load_session(
                 ports_path = candidate
                 break
     port_map = PortMap.from_file(ports_path) if ports_path is not None else None
-    selected_dummies = list(dummy_inputs)
-    if dummy_all_caches and not selected_dummies and port_map is not None:
-        selected_dummies = [phys for _, phys, _ in port_map.cache_ports]
+    caches = [phys for _, phys, _ in port_map.cache_ports] if port_map is not None else []
+    selected_dummies = list(dummy_inputs) or (caches if dummy_all_caches else [])
+    dummy_caches = not set(caches).isdisjoint(selected_dummies)
+    if dummy_caches and port_map is not None and port_map.rollback_alignment == VALUE_GROUP:
+        if not set(caches).issubset(selected_dummies):
+            raise ValueError("The packed K, V and FP16 tail buffers must be shared together")
     option = tiiny_runtime.Option(weight_manager)
     if selected_dummies:
         option.set_dummy_tensors(selected_dummies)
     model = tiiny_runtime.load(str(hmm_path), option=option)
     try:
-        return CraftSession(model, port_map) if port_map is not None else HmSession(model)
+        return CraftSession(model, port_map, dummy_caches=dummy_caches) if port_map is not None else HmSession(model)
     except BaseException:
         model.close()
         raise

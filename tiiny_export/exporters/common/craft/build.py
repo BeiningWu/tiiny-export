@@ -99,28 +99,36 @@ def craft_request(exporter, spec: ComponentSpec) -> dict:
     )
     for key in ("output_dir", "cache_dir", "max_concurrent"):
         params.pop(key, None)
+    model_root = Path(exporter.model_dir)
     params["checkpoint_configs"] = {
-        relative: hashlib.sha256((Path(exporter.model_dir) / relative).read_bytes()).hexdigest()
+        relative: hashlib.sha256((model_root / relative).read_bytes()).hexdigest()
         for relative in group.checkpoint_configs
     }
     sources = {
-        path
-        for relative in group.checkpoint_configs
-        for path in (Path(exporter.model_dir) / relative).parent.rglob("*.safetensors")
+        path for relative in group.checkpoint_configs for path in (model_root / relative).parent.rglob("*.safetensors")
     }
+    for relative in group.checkpoint_files:
+        candidate = Path(relative)
+        path = candidate if candidate.is_absolute() else (model_root / candidate)
+        if not path.is_file():
+            raise FileNotFoundError(f"missing Craft checkpoint file for {group.name}: {path}")
+        sources.add(path)
     params["checkpoint_files"] = {
-        str(path.relative_to(exporter.model_dir)): [path.stat().st_size, path.stat().st_mtime_ns]
+        str(path.relative_to(model_root)) if path.is_relative_to(model_root) else str(path.resolve()): [
+            path.stat().st_size,
+            path.stat().st_mtime_ns,
+        ]
         for path in sorted(sources)
     }
     return json.loads(json.dumps(params, sort_keys=True))
 
 
-_FILE_HASH_CACHE: dict[tuple[Path, int, int], bytes] = {}
+_FILE_HASH_CACHE: dict[tuple[Path, int, int, int], bytes] = {}
 
 
 def _cached_file_sha256(path: Path) -> bytes:
     status = path.stat()
-    key = (path, status.st_mtime_ns, status.st_size)
+    key = (path, status.st_mtime_ns, status.st_ctime_ns, status.st_size)
     digest = _FILE_HASH_CACHE.get(key)
     if digest is None:
         digest = hashlib.sha256(path.read_bytes()).digest()
@@ -128,7 +136,34 @@ def _cached_file_sha256(path: Path) -> bytes:
     return digest
 
 
-def _build_fingerprint(exporter) -> dict:
+def _kernel_sources(group: CraftBuildGroup, model: Path) -> set[Path]:
+    """Find kernel inputs before any SDK import or parent-process compilation."""
+    bundles = group.params.get("kernel_bundles") or {}
+    dependencies = [*group.kernel_dependencies, *bundles.values()]
+    if not group.params.get("use_tiiny_kernels") and not dependencies:
+        return set()
+    spec = importlib.util.find_spec("tiiny_kernels")
+    if spec is None or not spec.submodule_search_locations:
+        raise ModuleNotFoundError(f"Craft group {group.name!r} requires tiiny_kernels")
+    sources = {
+        path.resolve()
+        for path in model.rglob("*")
+        if path.suffix in {".cpp", ".cc", ".cxx", ".h", ".hpp", ".inc", ".a", ".npy"} and path.is_file()
+    }
+    for location in (*spec.submodule_search_locations, *dependencies):
+        root = Path(location).expanduser().resolve(strict=True)
+        if root.is_file():
+            sources.add(root)
+        else:
+            sources.update(
+                path.resolve()
+                for path in root.rglob("*")
+                if "__pycache__" not in path.parts and path.suffix != ".pyc" and path.is_file()
+            )
+    return sources
+
+
+def _build_fingerprint(exporter, group: CraftBuildGroup) -> dict:
     """Check implementation and tool changes before skipping a completed build."""
     package = Path(__file__).resolve().parents[3]
     model = Path(inspect.getfile(type(exporter))).parent
@@ -150,6 +185,7 @@ def _build_fingerprint(exporter) -> dict:
             roots.extend(Path(path) for path in spec.submodule_search_locations)
     sources = {path.resolve() for root in roots for path in root.rglob("*.py")}
     sources.update(path.resolve() for path in explicit_sources if path.is_file())
+    sources.update(_kernel_sources(group, model))
     digest = hashlib.sha256()
     for path in sorted(sources):
         digest.update(str(path).encode())
@@ -298,7 +334,7 @@ def run_craft_group(exporter, group: CraftBuildGroup) -> None:
     declarations = {spec.name: spec for spec in exporter._build_component_specs()}
     specs = tuple(declarations[name] for name in group.components)
     requests = {spec.name: craft_request(exporter, spec) for spec in specs}
-    fingerprint = _build_fingerprint(exporter)
+    fingerprint = _build_fingerprint(exporter, group)
     if getattr(exporter, "_reuse_craft_stages", False) and all(
         not validate_craft_component(exporter, spec)
         and exporter.artifact_registry.get_craft_component(spec.name).get("build_fingerprint") == fingerprint

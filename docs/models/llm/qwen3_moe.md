@@ -28,6 +28,8 @@ tiiny-export --model-type qwen3_30b_a3b --model-dir /models/Qwen3-30B-A3B-Instru
 - Supports tied and untied input embeddings and LM-head weights. Rejects sliding-window attention, non-SiLU activations, attention bias, dynamic RoPE and mixed dense/sparse layers (`mlp_only_layers`, `decoder_sparse_step != 1`).
 - RoPE tables are built for the configured cache capacity.
 - Floating Torch reference execution via `craft.Session` does not invoke SSFP quantization (BF16 checks remain sensitive to FP32/BF16 router tie-breaks); validate quantized accuracy on target runtime before deployment.
+- Optional `use_tiiny_kernels=True` enables whole-layer W4–W8 `tiiny-kernels` (`FusedW4AttentionOp` and `GenericMoEOp`) via `CompilePolicy`, automatically falling back to native HMCC for unsupported shapes or precisions.
+- With [fused HMFP8 attention](../common/llm-abi.md#fused-craft-kv-cache), each layer shares its FP16 value tail (`v_tail_i`) between prefill and decode; rollbacks require 64-token boundaries.
 - See [Craft backend](../../exporter/craft.md), [CLI reference](../../reference/cli.md), [shared LLM ABI](../common/llm-abi.md), and [RoPE conventions](../common/rope.md).
 
 ## License and Attribution

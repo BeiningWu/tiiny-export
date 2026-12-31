@@ -19,7 +19,9 @@ class Qwen3MoeExporter(BaseTextLLMExporter):
         model_dir: str | None = None,
         int8: bool = False,
         quant_groups: dict | None = None,
+        use_tiiny_kernels: bool = False,
     ) -> None:
+        self.use_tiiny_kernels = use_tiiny_kernels
         super().__init__(
             model_type,
             config=MODELS[model_type],
@@ -40,7 +42,11 @@ class Qwen3MoeExporter(BaseTextLLMExporter):
         from .craft.specs import build_groups
 
         return build_groups(
-            self.config, export_fn=self._export_craft_component, int8=self.int8, quant_groups=self.quant_groups
+            self.config,
+            export_fn=self._export_craft_component,
+            int8=self.int8,
+            quant_groups=self.quant_groups,
+            use_tiiny_kernels=self.use_tiiny_kernels,
         )
 
     def _export_craft_component(self, **params):

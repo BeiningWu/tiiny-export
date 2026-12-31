@@ -31,6 +31,8 @@ tiiny-export --model-type gemma4_12b --model-dir /models/gemma-4-12B-it
 - Text sliding-window size is 1024 and context capacity is 65536. With `vision.bidirectional_attention=true`, local layers use `(causal OR same-image) AND sliding-window` visibility while full-attention layers stay causal.
 - Per-expert scale applies to normalized routing weights after expert selection rather than being folded into low-precision projection weights. Shared-KV/per-layer-input Gemma4-E uses its separate exporter.
 - Packaging requires `vision_encoder` and both `llm` buckets; validate MoE and quantized VLM runtime accuracy on target checkpoints before deployment.
+- Optional `use_tiiny_kernels=True` enables whole-layer W4–W8 `tiiny-kernels` (`FusedW4AttentionOp`, `GenericW4MlpOp`, and `GenericMoEOp`) via `CompilePolicy`, automatically falling back to native HMCC for unsupported layers or buckets.
+- The optional D256 fused decode path for homogeneous sliding layers shares FP16 K/V with prefill (lengths and mask remain request inputs, with no packed value tail or rollback alignment requirement).
 - See [Craft backend](../../exporter/craft.md), [CLI reference](../../reference/cli.md), and [shared LLM ABI](../common/llm-abi.md) for shared build, stage, and input contracts.
 
 ## License and Attribution
