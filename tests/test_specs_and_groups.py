@@ -197,7 +197,7 @@ BASELINE_IMAGE_GEN_QUANT = {
 def test_all_model_types_specs_and_groups(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(registry, "check_transformers_lib_version", lambda **kw: True)
     model_types = registry.list_model_types()
-    assert len(model_types) == 86
+    assert len(model_types) == 94
     assert "muse_glimmer_1_5_30b" in model_types
     (tmp_path / "config.json").write_text("{}")
 
@@ -219,6 +219,35 @@ def test_all_model_types_specs_and_groups(monkeypatch, tmp_path: Path) -> None:
         owned = [comp for g in groups.values() for comp in g.components]
         assert len(owned) == len(set(owned)), f"{model_type}: duplicate ownership in {owned}"
         assert set(owned) == craft_specs, f"{model_type}: group coverage mismatch {set(owned)} vs {craft_specs}"
+
+
+def test_knowline_processor_assets(tmp_path: Path) -> None:
+    import pytest
+
+    from tiiny_export.exporters.jev.knowline_qwen3_5.assets import validate_tokenizer_files
+
+    (tmp_path / "tokenizer.json").touch()
+    (tmp_path / "tokenizer_config.json").touch()
+    with pytest.raises(FileNotFoundError, match="preprocessor_config.json"):
+        validate_tokenizer_files(str(tmp_path))
+    (tmp_path / "preprocessor_config.json").touch()
+    validate_tokenizer_files(str(tmp_path))
+
+
+def test_knowline_vision_and_prefill_stages(monkeypatch, tmp_path: Path) -> None:
+    from tiiny_export.exporters.jev.knowline_qwen3_5.specs import MODELS
+
+    monkeypatch.setattr(registry, "check_transformers_lib_version", lambda **kw: True)
+    for model_type, cfg in MODELS.items():
+        assert registry._EXPORTER_SPECS[model_type].transformers_require_min == "5.2.0"
+        exporter = registry.create_exporter(model_type, project_root=str(tmp_path), work_dir="work", output_dir="out")
+        assert [stage.name for stage in exporter._build_stages()] == ["vision_encoder", "llm"]
+        specs = exporter._build_component_specs()
+        assert {s.name: [b.key for b in s.buckets] for s in specs} == {"vision_encoder": ["dynamic"], "llm": [256]}
+        llm = craft_build_groups(exporter)["llm"].params
+        assert llm["expected_num_layers"] == cfg.llm_layers
+        assert llm["input_sequence_lengths"] == (256,)
+        assert llm["cache_hmfp"] is True
 
 
 def test_image_gen_default_quantization_locked() -> None:

@@ -242,6 +242,34 @@ def build_golden_configs(tmp_path: Path, monkeypatch) -> dict[str, dict]:
     exp._get_current_time = lambda: "2026-01-01T00:00:00"
     results["qwen3_vl_4b"] = exp._build_config(reg)
 
+    # 7. knowline_4b_gen3
+    d = tmp_path / "KnowLine-4B-Gen3"
+    d.mkdir()
+    config = {
+        "image_token_id": 248056,
+        "vision_start_token_id": 248053,
+        "text_config": {"hidden_size": 2560},
+        "vision_config": {
+            "depth": 24,
+            "hidden_size": 1024,
+            "num_heads": 16,
+            "patch_size": 16,
+            "temporal_patch_size": 2,
+            "in_channels": 3,
+            "spatial_merge_size": 2,
+            "num_position_embeddings": 2304,
+            "out_hidden_size": 2560,
+        },
+    }
+    (d / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    reg = ArtifactRegistry()
+    exp = registry.create_exporter(
+        "knowline_4b_gen3", project_root=str(d), work_dir="w", output_dir="o", model_dir=str(d)
+    )
+    _populate_from_specs(exp, reg, d, dynamic_ports_by_comp={"vision_encoder": {"active_patches": ACTIVE_1D}})
+    exp.hmm_target_dir = str(d)
+    results["knowline_4b_gen3"] = exp._build_config(reg)
+
     return results
 
 
