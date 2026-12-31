@@ -2,24 +2,27 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import shutil
+import string
 from math import isfinite
 from pathlib import Path
-from typing import Any
 
 from tiiny_export.core.io import write_json
 from tiiny_export.exporters.common.craft_vision_specs import qwen_capacity_and_window
 
-from .specs import MERGE_SIZE, PATCH_SIZE, D3Config
+from .specs import MERGE_SIZE, NUM_ANSWER_CODES, PATCH_SIZE, D3Config
 
 
 _REQUIRED_FILES = ("config.json", "decision_config.json", "tokenizer.json", "tokenizer_config.json")
 _OPTIONAL_FILES = ("chat_template.jinja", "merges.txt", "vocab.json", "video_preprocessor_config.json")
 
 
-def load_decision_config(model_dir: Path) -> dict[str, Any]:
-    """Check the same decision format during graph construction and package-only export."""
+def validate_decision_config(model_dir: Path) -> None:
+    """Verify the readout row order against the local tokenizer before compilation or packaging."""
+    from transformers import AutoTokenizer
+
     decision = json.loads((model_dir / "decision_config.json").read_text(encoding="utf-8"))
     if not isinstance(decision, dict):
         raise ValueError("D3 decision_config.json must contain an object")
@@ -32,7 +35,43 @@ def load_decision_config(model_dir: Path) -> dict[str, Any]:
     temperature = float(decision.get("temperature", 1.0))
     if not isfinite(temperature) or temperature <= 0:
         raise ValueError("D3 decision temperature must be finite and positive")
-    return decision
+    codes, ids = decision.get("codes"), decision.get("token_ids")
+    if (
+        not isinstance(codes, list)
+        or not isinstance(ids, list)
+        or len(codes) != NUM_ANSWER_CODES
+        or len(ids) != len(codes)
+    ):
+        raise ValueError(f"D3 requires {NUM_ANSWER_CODES} answer codes and token IDs")
+    if not all(type(token) is int for token in ids):
+        raise ValueError("D3 token IDs must be integers")
+
+    tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True, trust_remote_code=False)
+    prefix = tokenizer.apply_chat_template(
+        [{"role": "user", "content": "Choose an option."}],
+        tokenize=False,
+        add_generation_prompt=True,
+        enable_thinking=False,
+    )
+    prefix_ids = tokenizer.encode(prefix, add_special_tokens=False)
+    # Match the runtime's first 255 distinct single-token continuations in A..Z, AA..ZZ order.
+    letters = string.ascii_uppercase
+    seen = set()
+    for code in itertools.chain(letters, map("".join, itertools.product(letters, repeat=2))):
+        tokens = tokenizer.encode(code, add_special_tokens=False)
+        if len(tokens) != 1 or tokens[0] in seen:
+            continue
+        if tokenizer.encode(prefix + code, add_special_tokens=False) != prefix_ids + tokens:
+            continue
+        row = len(seen)
+        if codes[row] != code or ids[row] != tokens[0]:
+            raise ValueError(
+                f"D3 decision_config.json disagrees with tokenizer at row {row}, expected {code} / {tokens[0]}"
+            )
+        seen.add(tokens[0])
+        if len(seen) == NUM_ANSWER_CODES:
+            return
+    raise ValueError(f"Tokenizer yielded {len(seen)} D3 answer codes, expected {NUM_ANSWER_CODES}")
 
 
 def validate_tokenizer_files(model_dir: str) -> None:
@@ -44,7 +83,7 @@ def validate_tokenizer_files(model_dir: str) -> None:
         tokenizer = json.loads((root / "tokenizer_config.json").read_text(encoding="utf-8"))
         if not tokenizer.get("chat_template"):
             raise ValueError("D3 requires chat_template.jinja or a tokenizer chat template")
-    load_decision_config(root)
+    validate_decision_config(root)
 
 
 def copy_runtime_assets(*, model_dir: str, output_dir: str, model_name: str, cfg: D3Config) -> None:

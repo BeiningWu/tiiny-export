@@ -24,10 +24,10 @@ from tiiny_export.exporters.common.craft import (
 from tiiny_export.exporters.common.craft.qwen_vision import QwenDynamicVisionConfig, QwenDynamicVisionPipeline
 from tiiny_export.exporters.common.craft_vision_specs import qwen_capacity_and_window
 
-from ..assets import load_decision_config
+from ..assets import validate_decision_config
 from ..specs import MERGE_SIZE, MODELS, PATCH_SIZE, TOKEN_EMBEDDING, get_vision_metadata, validate_prefill
 from .graph import D3Graph
-from .model import D3CraftConfig, D3Readout
+from .model import D3CraftConfig
 from .weights import D3WeightResolver
 
 
@@ -74,9 +74,7 @@ class D3CraftPipeline(TextCraftPipeline):
         cfg = D3CraftConfig.from_model_dir(self.model_dir)
         if self.expected_num_layers is not None and cfg.num_hidden_layers != self.expected_num_layers:
             raise ValueError(f"checkpoint has {cfg.num_hidden_layers} layers, expected {self.expected_num_layers}")
-        decision = load_decision_config(self.model_dir)
-        if any(len(decision.get(key, ())) != D3Readout.num_codes for key in ("codes", "token_ids")):
-            raise ValueError(f"D3 requires {D3Readout.num_codes} answer codes and token IDs")
+        validate_decision_config(self.model_dir)
         return cfg
 
     @cached_property

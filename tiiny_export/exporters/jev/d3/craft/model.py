@@ -36,6 +36,8 @@ from tiiny_craft.ops.tensor import slice_tensor
 from tiiny_craft.weights.ssfp import SSFPLinearWeights
 from tiiny_export.exporters.common.craft.attention import pack_kv_if_hmfp8, validate_kv_precision
 
+from ..specs import NUM_ANSWER_CODES
+
 
 T = TypeVar("T")
 
@@ -472,7 +474,7 @@ class D3Readout(nn.Model):
     """Score D3 answer codes at the last valid position of a right-padded prompt."""
 
     # D3 code-readout v1 uses a fixed codebook. Each question uses its first N rows.
-    num_codes = 255
+    num_codes = NUM_ANSWER_CODES
 
     def __init__(self, config: D3CraftConfig, *, bits: int) -> None:
         self.norm = D3RMSNorm(config.hidden_size, eps=config.rms_norm_eps)

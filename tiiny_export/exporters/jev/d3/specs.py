@@ -11,6 +11,7 @@ from tiiny_export.exporters.common.text_exporter import TextLLMExporterConfig
 
 
 PREFILL_CAPACITY = 4096
+NUM_ANSWER_CODES = 255
 PREFILL_WINDOW = 256
 CONTEXT_LENGTH = PREFILL_CAPACITY
 TOKEN_EMBEDDING = "token_embedding.safetensors"

@@ -37,6 +37,16 @@ class D3Exporter(BaseTextLLMExporter):
             quant_groups=quant_groups,
         )
 
+    def run_export_pipeline(self, **kwargs: Any) -> None:
+        from .assets import validate_tokenizer_files
+
+        # Full exports compile vision first, before the language graph checks its readout.
+        selected = kwargs.get("include_stages")
+        full_export = not selected or {"vision_encoder", "llm"} <= selected
+        if full_export and not kwargs.get("package_only") and not kwargs.get("skip_stages"):
+            validate_tokenizer_files(self.model_dir)
+        super().run_export_pipeline(**kwargs)
+
     def _build_component_specs(self) -> list[ComponentSpec]:
         from .craft.specs import build_component_specs
 

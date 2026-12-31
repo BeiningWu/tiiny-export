@@ -274,6 +274,37 @@ def build_golden_configs(tmp_path: Path, monkeypatch) -> dict[str, dict]:
     exp.hmm_target_dir = str(d)
     results["knowline_4b_gen3"] = exp._build_config(reg)
 
+    # 8. d3
+    d = tmp_path / "d3"
+    d.mkdir()
+    config = {
+        "image_token_id": 248056,
+        "text_config": {"hidden_size": 5120},
+        "vision_config": {
+            "depth": 27,
+            "hidden_size": 1152,
+            "num_heads": 16,
+            "patch_size": 16,
+            "temporal_patch_size": 2,
+            "in_channels": 3,
+            "spatial_merge_size": 2,
+            "num_position_embeddings": 2304,
+            "out_hidden_size": 5120,
+        },
+    }
+    (d / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    reg = ArtifactRegistry()
+    exp = registry.create_exporter("d3", project_root=str(d), work_dir="w", output_dir="o", model_dir=str(d))
+    _populate_from_specs(
+        exp,
+        reg,
+        d,
+        dynamic_ports_by_comp={"vision_encoder": {"active_patches": ACTIVE_1D}, "llm": {"active_tokens": ACTIVE_1D}},
+        assets_by_comp={"llm": exp.config.embeddings},
+    )
+    exp.hmm_target_dir = str(d)
+    results["d3"] = exp._build_config(reg)
+
     return results
 
 
