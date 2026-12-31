@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
+import shutil
 import tarfile
 import tempfile
+from pathlib import Path
 
 import torch
+from safetensors.torch import save_file
 
 
 CHECKPOINT_SUFFIX = "model_weights.ckpt"
@@ -31,71 +35,95 @@ def resolve_nemo_path(model_dir: str) -> str:
     return os.path.join(os.path.abspath(model_dir), archives[0])
 
 
-def _cache_dir() -> str:
-    cache = os.path.join(tempfile.gettempdir(), _CACHE_DIRNAME)
-    os.makedirs(cache, exist_ok=True)
+def _archive_key(archive: Path) -> str:
+    stat = archive.stat()
+    source = f"{archive.resolve()}\0{stat.st_size}\0{stat.st_mtime_ns}"
+    return hashlib.sha256(os.fsencode(source)).hexdigest()
+
+
+def _cache_dir(key: str) -> Path:
+    root = Path(tempfile.gettempdir()) / f"{_CACHE_DIRNAME}-{os.getuid()}"
+    root.mkdir(mode=0o700, exist_ok=True)
+    stat = root.lstat()
+    if root.is_symlink() or stat.st_uid != os.getuid() or stat.st_mode & 0o077:
+        raise PermissionError(f"Expected a private Parakeet cache directory: {root}")
+    cache = root / key
+    cache.mkdir(exist_ok=True)
     return cache
 
 
-def _extract_member(nemo_path: str, member: tarfile.TarInfo, dest_dir: str) -> str:
-    with tarfile.open(nemo_path) as tar:
-        try:
-            tar.extract(member, dest_dir, filter="data")
-        except TypeError:  # Python < 3.12
-            tar.extract(member, dest_dir)
-    return os.path.join(dest_dir, member.name.lstrip("./"))
+def _extract_member(tar: tarfile.TarFile, member: tarfile.TarInfo, target: Path) -> None:
+    # Concurrent workers may populate the same entry. Publish only complete files.
+    with tempfile.TemporaryDirectory(dir=target.parent) as staging:
+        temp = Path(staging) / target.name
+        with tar.extractfile(member) as source, temp.open("wb") as output:
+            shutil.copyfileobj(source, output)
+        temp.replace(target)
 
 
-def extract_checkpoint(model_dir: str) -> str:
-    """Extract ``model_weights.ckpt`` from the .nemo archive into temp cache."""
-    cached = os.path.join(_cache_dir(), CHECKPOINT_SUFFIX)
-    if os.path.isfile(cached):
-        return cached
-    nemo_path = resolve_nemo_path(model_dir)
-    with tarfile.open(nemo_path) as tar:
-        member = next((m for m in tar.getmembers() if m.name.endswith(CHECKPOINT_SUFFIX)), None)
-    if member is None:
-        raise FileNotFoundError(f"{CHECKPOINT_SUFFIX} not found inside {nemo_path}")
-    extracted = _extract_member(nemo_path, member, _cache_dir())
-    if extracted != cached:
-        os.replace(extracted, cached)
+def _cached_checkpoint(archive: Path, key: str) -> Path:
+    cached = _cache_dir(key) / CHECKPOINT_SUFFIX
+    if not cached.is_file():
+        with tarfile.open(archive) as tar:
+            member = next((m for m in tar if m.isfile() and m.name.endswith(CHECKPOINT_SUFFIX)), None)
+            if member is None:
+                raise FileNotFoundError(f"{CHECKPOINT_SUFFIX} not found inside {archive}")
+            _extract_member(tar, member, cached)
     return cached
 
 
+def extract_checkpoint(model_dir: str) -> str:
+    """Extract the checkpoint once per archive for both runtime assets and Craft."""
+    archive = Path(resolve_nemo_path(model_dir))
+    return str(_cached_checkpoint(archive, _archive_key(archive)))
+
+
+def ensure_safetensors_from_nemo(nemo_path: Path, out_sf_path: Path) -> Path:
+    """Convert the selected NeMo checkpoint in an archive-specific cache directory."""
+    key = _archive_key(nemo_path)
+    target = out_sf_path.parent / key / out_sf_path.name
+    if target.is_file():
+        return target
+    checkpoint = torch.load(_cached_checkpoint(nemo_path, key), map_location="cpu", weights_only=True)
+    state = checkpoint.get("state_dict", checkpoint.get("model", checkpoint))
+    tensors = {k: v.detach().clone().contiguous() for k, v in state.items() if isinstance(v, torch.Tensor)}
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as staging:
+        temp = Path(staging) / target.name
+        save_file(tensors, temp)
+        temp.replace(target)
+    return target
+
+
 def extract_vocab_assets(model_dir: str, target_dir: str) -> dict[str, str]:
-    """Extract the SentencePiece assets from the .nemo archive into ``target_dir``."""
-    nemo_path = resolve_nemo_path(model_dir)
-    work = os.path.join(_cache_dir(), "vocab")
-    os.makedirs(work, exist_ok=True)
+    """Return the cached SentencePiece files for the selected archive."""
+    archive = Path(resolve_nemo_path(model_dir))
+    work = _cache_dir(_archive_key(archive)) / "vocab"
+    work.mkdir(exist_ok=True)
     os.makedirs(target_dir, exist_ok=True)
 
     roles = {"spm": SPM_SUFFIX, "vocab": VOCAB_SUFFIX, "spe_vocab": SPE_VOCAB_SUFFIX}
-    with tarfile.open(nemo_path) as tar:
-        members = [
-            m
-            for m in tar.getmembers()
-            if m.isfile() and any(m.name.endswith(suffix) for suffix in roles.values())
-        ]
-
     out: dict[str, str] = {}
-    for member in members:
-        role = next(r for r, suffix in roles.items() if member.name.endswith(suffix))
-        extracted = os.path.join(work, os.path.basename(member.name))
-        if not os.path.isfile(extracted):
-            staged = _extract_member(nemo_path, member, work)
-            if staged != extracted:
-                os.replace(staged, extracted)
-        out[role] = extracted
+    with tarfile.open(archive) as tar:
+        for member in tar:
+            if not member.isfile():
+                continue
+            for role, suffix in roles.items():
+                if member.name.endswith(suffix):
+                    target = work / Path(member.name).name
+                    if not target.is_file():
+                        _extract_member(tar, member, target)
+                    out[role] = str(target)
 
     missing = sorted(set(roles) - set(out))
     if missing:
-        raise FileNotFoundError(f"Missing tokenizer assets in {nemo_path}: {missing}")
+        raise FileNotFoundError(f"Missing tokenizer assets in {archive}: {missing}")
     return out
 
 
 def load_state_dict(model_dir: str) -> dict[str, torch.Tensor]:
     """Load the raw checkpoint (no NeMo), memory-mapped and on CPU."""
-    return torch.load(extract_checkpoint(model_dir), map_location="cpu", mmap=True, weights_only=False)
+    return torch.load(extract_checkpoint(model_dir), map_location="cpu", mmap=True, weights_only=True)
 
 
 def split_state_dict(sd: dict[str, torch.Tensor]) -> dict[str, dict[str, torch.Tensor]]:

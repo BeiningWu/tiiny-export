@@ -1,41 +1,18 @@
-"""Weight resolver and .nemo->safetensors cache converter for Parakeet-TDT-0.6B-v3 Craft."""
+"""Weight resolver for Parakeet-TDT-0.6B-v3 Craft."""
 
 from __future__ import annotations
 
 import hashlib
-import shutil
-import tarfile
 from pathlib import Path
 
 import numpy as np
-import torch
-from safetensors.torch import save_file
 
 from tiiny_export.exporters.common.craft.weights import CraftWeightResolver
 
+from ..assets import ensure_safetensors_from_nemo as ensure_safetensors_from_nemo
+
 
 PARAKEET_PREFIX = "parakeet_tdt."
-
-
-def ensure_safetensors_from_nemo(nemo_path: Path, out_sf_path: Path) -> Path:
-    """Extract model_weights.ckpt from a .nemo tar archive and convert to safetensors."""
-    if out_sf_path.is_file() and out_sf_path.stat().st_mtime >= nemo_path.stat().st_mtime:
-        return out_sf_path
-    out_sf_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_ckpt = out_sf_path.with_suffix(".ckpt")
-    if not tmp_ckpt.is_file() or tmp_ckpt.stat().st_mtime < nemo_path.stat().st_mtime:
-        with tarfile.open(nemo_path) as tar:
-            member = next(m for m in tar.getmembers() if m.name.endswith("model_weights.ckpt"))
-            with tar.extractfile(member) as src, tmp_ckpt.with_suffix(".tmp").open("wb") as dst:
-                shutil.copyfileobj(src, dst)
-        tmp_ckpt.with_suffix(".tmp").replace(tmp_ckpt)
-    ckpt = torch.load(str(tmp_ckpt), map_location="cpu", weights_only=True)
-    sd = ckpt.get("state_dict", ckpt.get("model", ckpt))
-    tensors = {k: v.detach().clone().contiguous() for k, v in sd.items() if isinstance(v, torch.Tensor)}
-    tmp_sf = out_sf_path.with_suffix(".safetensors.tmp")
-    save_file(tensors, str(tmp_sf))
-    tmp_sf.replace(out_sf_path)
-    return out_sf_path
 
 
 def _pad_2d(arr: np.ndarray, out_rows: int, out_cols: int) -> np.ndarray:
