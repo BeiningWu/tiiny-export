@@ -2,9 +2,26 @@
 
 from __future__ import annotations
 
+import os
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
+
+
+def preprocess_env() -> dict[str, str]:
+    """Match the toolchain runner's environment (including macOS SDKROOT) for `-E` discovery."""
+    env = dict(os.environ)
+    if sys.platform == "darwin" and "SDKROOT" not in env:
+        try:
+            from tiiny_ir.xh2.infra.toolchain import _darwin_sdkroot
+
+            sdkroot = _darwin_sdkroot()
+            if sdkroot:
+                env["SDKROOT"] = sdkroot
+        except ImportError:
+            pass
+    return env
 
 
 def cc_flags(*, intrinsic_mode: bool = False) -> list[str]:

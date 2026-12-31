@@ -13,6 +13,7 @@ from functools import cache
 from pathlib import Path
 
 from ..recipe import _normalize_generated_headers
+from . import sdk
 from .bundle import sha
 from .sources import unit_sources
 
@@ -124,7 +125,8 @@ class DependencyCache:
         self.directory = root / "deps"
         self.directory.mkdir(parents=True, exist_ok=True)
         self.tools = _digest([tools, sha(Path(__file__))])
-        self.environment = {k: os.getenv(k) for k in ("CPATH", "CPLUS_INCLUDE_PATH", "C_INCLUDE_PATH", "SDKROOT")}
+        self._env = sdk.preprocess_env()
+        self.environment = {k: self._env.get(k) for k in ("CPATH", "CPLUS_INCLUDE_PATH", "C_INCLUDE_PATH", "SDKROOT")}
         self.inventory = cache(lambda name: _inventory(name, root))
         self.digest = cache(lambda name: sha(Path(name)))
 
@@ -156,7 +158,7 @@ class DependencyCache:
                 # Capture both in one invocation. Suppress line markers containing temporary paths.
                 depfile = work / (source.removesuffix(".cpp") + ".d")
                 cmd = [*command, "-E", "-P", "-MD", "-MF", depfile.name, source]
-                preprocessed = hashlib.sha256(subprocess.check_output(cmd, cwd=work)).hexdigest()
+                preprocessed = hashlib.sha256(subprocess.check_output(cmd, cwd=work, env=self._env)).hexdigest()
                 rule = depfile.read_text()
             files = {name: self.digest(name) for name in _headers(rule, source, generated_names=gen_names)}
             if reusable:
