@@ -30,6 +30,7 @@ tiiny-export --model-type voxcpm2 --model-dir /models/VoxCPM2
 
 ## Notes and Limitations
 
+- Both AudioVAE stages prefer `audiovae.safetensors`. When it is absent, they track the size and modification time of `audiovae.pth` for stage reuse.
 - **Quantization defaults**: `text_llm_base_lm` and `text_llm_residual_lm` prefill (`256`) use W8A8 while decode (`1`), `feat_encoder`, `dit`, `audio_vae_encoder`, and `audio_vae_decoder` default to W8A16 (with native 16-bit channelwise convolution on `VoxCPM2ResidualUnitStage.conv1` and `HMFP8` KV caches on both LMs).
 - **Sample rate**: `audio_vae_decoder` outputs 44.1 kHz mono audio; reference prompts for voice cloning are resampled on the host before streaming through `audio_vae_encoder`.
 - **On-device demo**: `python -m tiiny_example.tts.voxcpm2.demo --model-dir <package> --text "..." --output out.wav`.

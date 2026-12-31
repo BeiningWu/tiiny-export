@@ -30,6 +30,7 @@ tiiny-export --model-type cosyvoice3_0.5b_rl \
 
 ## Notes and Limitations
 
+- Craft tracks `llm.rl.pt` for `language`, `flow.pt` for `flow` and `hift.pt` for `hift`. Replacing one of these files invalidates its own stage when the file size or modification time changes.
 - **Quantization defaults**: `language` defaults to W8A16 (`HMFP8` KV cache), `flow` defaults to W8A8 across all 6 mel buckets (`64..2048`), and `hift` uses W8A16 on the main upsampling backbone and W8A8 on secondary `source_down`/`source_res` branches.
 - **Duration ceiling**: total prompt + generated mel length per utterance is bounded by the `2048`-frame `flow` bucket (~23.8 s at 24 kHz / hop 256).
 - **On-device demo**: `python -m tiiny_example.tts.cosyvoice3.demo --model-dir <package> --text "..." --ref-audio ref.wav --ref-text "..." --output out.wav`.

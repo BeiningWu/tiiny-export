@@ -81,6 +81,7 @@ def build_groups(
                 "quant_groups": quant_groups,
             },
             checkpoint_configs=("config.yaml",),
+            checkpoint_files=("model.pt",),
         ),
         CraftBuildGroup(
             name="llm",
@@ -95,6 +96,7 @@ def build_groups(
                 "quant_groups": quant_groups,
             },
             checkpoint_configs=("Qwen3-0.6B/config.json",),
+            checkpoint_files=("model.pt",),
         ),
     ]
 

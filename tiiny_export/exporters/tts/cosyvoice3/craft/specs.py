@@ -21,7 +21,8 @@ from ..specs import (
 )
 
 
-ALL_COSYVOICE3_CRAFT_COMPONENTS: tuple[str, ...] = ("language", "flow", "hift")
+_COMPONENT_WEIGHTS = {"language": "llm.rl.pt", "flow": "flow.pt", "hift": "hift.pt"}
+ALL_COSYVOICE3_CRAFT_COMPONENTS = tuple(_COMPONENT_WEIGHTS)
 _export_bundle = make_craft_bundle_exporter("tiiny_export.exporters.tts.cosyvoice3.craft.export")
 
 
@@ -162,6 +163,7 @@ def build_groups(
                 "quant_groups": quant_groups,
             },
             checkpoint_configs=("CosyVoice-BlankEN/config.json",),
+            checkpoint_files=(_COMPONENT_WEIGHTS[name],),
         )
         for name in ALL_COSYVOICE3_CRAFT_COMPONENTS
     ]

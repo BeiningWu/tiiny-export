@@ -26,6 +26,7 @@ tiiny-export --model-type funasr_nano --model-dir /models/Fun-ASR-Nano-2512
 
 ## Notes and Limitations
 
+- Both Craft stages read `model.pt`. A change to its size or modification time invalidates both stages.
 - **Quantization defaults**: both `audio_encoder` and `llm` default to W8A8 (`HMFP8` KV cache on `llm`; 11-tap depthwise FSMN memory convolutions retain FP16 precision).
 - **Audio length**: `2048` LFR frames (`60` ms per LFR frame) cover ~122.8 seconds of speech in a single encoder pass.
 - **On-device demo**: `python -m tiiny_example.asr.funasr_nano.demo --model-dir <package> --audio sample.wav`.

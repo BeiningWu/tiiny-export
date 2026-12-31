@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from tiiny_export.core.quantization import resolve_component_quantization
 from tiiny_export.exporters.common.component_spec import BucketSpec, ComponentSpec, CraftBuildGroup
 from tiiny_export.exporters.common.craft.dynamic import make_craft_bundle_exporter
@@ -64,6 +66,12 @@ def build_component_specs(cfg: ParakeetTDTConfig) -> list[ComponentSpec]:
     ]
 
 
+def _nemo_checkpoint_files(model_dir: Path) -> tuple[str, ...]:
+    from ..assets import resolve_nemo_path
+
+    return (resolve_nemo_path(str(model_dir)),)
+
+
 def build_groups(
     cfg: ParakeetTDTConfig,
     *,
@@ -78,6 +86,7 @@ def build_groups(
             name="encoder",
             components=("encoder",),
             export_fn=_export_bundle,
+            checkpoint_files=_nemo_checkpoint_files,
             params={
                 "components": ("encoder",),
                 "mel_widths": mel_widths,
@@ -90,6 +99,7 @@ def build_groups(
             name="decoder_joint",
             components=("decoder_joint",),
             export_fn=_export_bundle,
+            checkpoint_files=_nemo_checkpoint_files,
             params={
                 "components": ("decoder_joint",),
                 "weight_bits": weight_bits,

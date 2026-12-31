@@ -15,6 +15,7 @@ from tiiny_export.exporters.common.craft import (
     GraphEntry,
 )
 
+from ..assets import resolve_nemo_path
 from .graph import build_parakeet_tdt_graph
 from .specs import ALL_PARAKEET_COMPONENTS, quantization_options
 from .weights import ParakeetTDTWeightResolver, ensure_safetensors_from_nemo
@@ -66,10 +67,8 @@ class ParakeetTDTCraftPipeline(CraftExportPipeline):
 
     @cached_property
     def _sf_dir(self) -> Path:
-        nemo_files = sorted(self._src_dir.glob("*.nemo"))
-        if not nemo_files:
-            raise FileNotFoundError(f"No .nemo checkpoint found in {self._src_dir}")
-        sf_path = ensure_safetensors_from_nemo(nemo_files[0], Path(self._sf_cache_dir) / "model.safetensors")
+        archive = Path(resolve_nemo_path(str(self._src_dir)))
+        sf_path = ensure_safetensors_from_nemo(archive, Path(self._sf_cache_dir) / "model.safetensors")
         return sf_path.parent
 
     def _build_encoder(self, width: int) -> CraftGraphSpec:

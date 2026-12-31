@@ -147,6 +147,13 @@ def export_runtime_assets(model_dir: str | Path, output_dir: str | Path) -> tupl
     return emb_path, fsq_path
 
 
+def _vae_checkpoint_files(model_dir: Path) -> tuple[str, ...]:
+    # The normal safetensors scan already covers the resolver's preferred file.
+    if (model_dir / "audiovae.safetensors").is_file():
+        return ()
+    return ("audiovae.pth",)
+
+
 def build_groups(
     cfg: VoxCPM2Config,
     *,
@@ -173,6 +180,7 @@ def build_groups(
                 "quant_groups": quant_groups,
             },
             checkpoint_configs=("config.json",),
+            checkpoint_files=_vae_checkpoint_files if name in ("audio_vae_encoder", "audio_vae_decoder") else (),
         )
         for name in ALL_VOXCPM2_COMPONENTS
     ]

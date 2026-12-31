@@ -93,7 +93,8 @@ class CraftBuildGroup:
     export_fn: Callable[..., CraftBundle]
     params: dict[str, Any] = field(default_factory=dict)
     checkpoint_configs: tuple[str, ...] = ()
-    checkpoint_files: tuple[str, ...] = ()
+    # Resolve variable filenames only when building a request, never during stage discovery.
+    checkpoint_files: tuple[str, ...] | Callable[[Path], tuple[str, ...]] = ()
     # Extra source files or directories used by custom kernels outside the package and model.
     kernel_dependencies: tuple[str | Path, ...] = ()
 

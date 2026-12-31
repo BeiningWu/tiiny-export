@@ -107,19 +107,25 @@ def craft_request(exporter, spec: ComponentSpec) -> dict:
     sources = {
         path for relative in group.checkpoint_configs for path in (model_root / relative).parent.rglob("*.safetensors")
     }
-    for relative in group.checkpoint_files:
+    files = group.checkpoint_files
+    if callable(files):
+        files = files(model_root)
+    for relative in files:
         candidate = Path(relative)
         path = candidate if candidate.is_absolute() else (model_root / candidate)
         if not path.is_file():
             raise FileNotFoundError(f"missing Craft checkpoint file for {group.name}: {path}")
         sources.add(path)
-    params["checkpoint_files"] = {
-        str(path.relative_to(model_root)) if path.is_relative_to(model_root) else str(path.resolve()): [
-            path.stat().st_size,
-            path.stat().st_mtime_ns,
-        ]
-        for path in sorted(sources)
-    }
+    params["checkpoint_files"] = {}
+    for path in sorted(sources):
+        if path == model_root:
+            name = path.name
+        elif path.is_relative_to(model_root):
+            name = str(path.relative_to(model_root))
+        else:
+            name = str(path.resolve())
+        stat = path.stat()
+        params["checkpoint_files"][name] = [stat.st_size, stat.st_mtime_ns]
     return json.loads(json.dumps(params, sort_keys=True))
 
 

@@ -29,6 +29,7 @@ tiiny-export --model-type parakeet_tdt_0.6b_v3 \
 
 ## Notes and Limitations
 
+- Use a single `.nemo` archive. The `encoder` and `decoder_joint` build requests track its filename, size and modification time.
 - **Quantization defaults**: `encoder` and `decoder_joint` Linear projections default to W8A8; depthwise Conformer convolutions keep FP16 precision.
 - **TDT decoding**: on blank predictions (`blank_id`), the decoder state (`h`, `c`) is preserved without update while the time pointer advances by `max(1, duration)`; on non-blank tokens, `(h, c)` updates and time advances by `duration` (`0..4`, guarded against zero-advance loops via `max_symbols_per_step`).
 - **On-device demo**: `python -m tiiny_example.asr.parakeet_tdt.demo --model-dir <package> --audio sample.wav`.
