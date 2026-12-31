@@ -197,7 +197,7 @@ BASELINE_IMAGE_GEN_QUANT = {
 def test_all_model_types_specs_and_groups(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(registry, "check_transformers_lib_version", lambda **kw: True)
     model_types = registry.list_model_types()
-    assert len(model_types) == 94
+    assert len(model_types) == 95
     assert "muse_glimmer_1_5_30b" in model_types
     (tmp_path / "config.json").write_text("{}")
 
@@ -221,6 +221,21 @@ def test_all_model_types_specs_and_groups(monkeypatch, tmp_path: Path) -> None:
         assert set(owned) == craft_specs, f"{model_type}: group coverage mismatch {set(owned)} vs {craft_specs}"
 
 
+def test_d3_vision_and_prefill_stages(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(registry, "check_transformers_lib_version", lambda **kw: True)
+    assert registry._EXPORTER_SPECS["d3"].transformers_require_min == "5.2.0"
+    exporter = registry.create_exporter("d3", project_root=str(tmp_path), work_dir="work", output_dir="out")
+    assert [stage.name for stage in exporter._build_stages()] == ["vision_encoder", "llm"]
+    specs = exporter._build_component_specs()
+    assert {s.name: [b.key for b in s.buckets] for s in specs} == {"vision_encoder": ["dynamic"], "llm": [4096]}
+    groups = craft_build_groups(exporter)
+    vision, llm = groups["vision_encoder"].params, groups["llm"].params
+    assert vision["patch_capacity"] == 6400
+    assert vision["expected_num_layers"] == 27
+    assert llm["expected_num_layers"] == 64
+    assert llm["prefill_window"] == 256
+    assert llm["cache_hmfp"] is True
+    
 def test_knowline_processor_assets(tmp_path: Path) -> None:
     import pytest
 

@@ -166,6 +166,10 @@ _EXPORTER_SPECS: dict[str, ExporterSpec] = {
         transformers_require_min="5.7.0",
     ),
     # ── JEV (vision + prefill scoring) ───────────────────────────
+    "d3": ExporterSpec(
+        "tiiny_export.exporters.jev.d3.exporter",
+        transformers_require_min="5.2.0",
+    ),
     "knowline_0.8b_gen1": ExporterSpec(
         "tiiny_export.exporters.jev.knowline_qwen3_5.exporter",
         transformers_require_min="5.2.0",

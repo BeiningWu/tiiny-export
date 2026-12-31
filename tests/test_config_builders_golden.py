@@ -30,6 +30,7 @@ def _record_craft(
     *,
     group_dir: str | None = None,
     weight_options: dict | None = None,
+    assets: dict[str, str] | None = None,
 ) -> None:
     gd = group_dir or comp
     hmm = root / gd / f"{stem}.hmm"
@@ -51,7 +52,7 @@ def _record_craft(
         comp,
         hmms=hmms,
         ports=ports,
-        assets={},
+        assets=assets or {},
         index=str(idx),
         data=str(dat),
         request=req,
@@ -65,9 +66,11 @@ def _populate_from_specs(
     *,
     dynamic_ports_by_comp: dict[str, dict] | None = None,
     shared_group_components: dict[str, str] | None = None,
+    assets_by_comp: dict[str, dict[str, str]] | None = None,
 ) -> None:
     dynamic_ports_by_comp = dynamic_ports_by_comp or {}
     shared_group_components = shared_group_components or {}
+    assets_by_comp = assets_by_comp or {}
     for spec in exporter._build_component_specs():
         if not spec.enabled or spec.kind == "runtime":
             continue
@@ -87,6 +90,7 @@ def _populate_from_specs(
                 stem,
                 dynamic_ports_by_comp.get(spec.name, {}),
                 group_dir=shared_group_components.get(spec.name),
+                assets=assets_by_comp.get(spec.name),
             )
 
 
